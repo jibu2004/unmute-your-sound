@@ -37,14 +37,52 @@ export const Route = createFileRoute("/insights")({
 });
 
 function Insights() {
-  // Progressive reveal of phases
+  const navigate = useNavigate();
+  const [data, setData] = useState<StoredPhase1 | null>(null);
+  const [missing, setMissing] = useState(false);
   const [phase, setPhase] = useState(0);
+
   useEffect(() => {
-    const ts = [800, 1700, 2600].map((d, i) =>
-      setTimeout(() => setPhase(i + 1), d),
-    );
-    return () => ts.forEach(clearTimeout);
+    const raw = sessionStorage.getItem("unmute:phase1");
+    if (!raw) {
+      setMissing(true);
+      return;
+    }
+    try {
+      setData(JSON.parse(raw));
+    } catch {
+      setMissing(true);
+    }
   }, []);
+
+  useEffect(() => {
+    if (!data) return;
+    const ts = [400, 1400, 2400].map((d, i) => setTimeout(() => setPhase(i + 1), d));
+    return () => ts.forEach(clearTimeout);
+  }, [data]);
+
+  if (missing) {
+    return (
+      <div className="min-h-screen">
+        <AppHeader />
+        <main className="mx-auto max-w-2xl px-6 py-20 text-center">
+          <h1 className="text-2xl font-semibold">No analysis yet</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Phase 1 needs your lyrics or hook lines. Upload a track and paste lyrics to begin.
+          </p>
+          <button
+            onClick={() => navigate({ to: "/upload" })}
+            className="mt-6 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground"
+          >
+            Go to upload
+          </button>
+        </main>
+      </div>
+    );
+  }
+
+  if (!data) return null;
+  const { input, result } = data;
 
   return (
     <div className="min-h-screen">
@@ -53,25 +91,81 @@ function Insights() {
         <div className="anim-fade-up">
           <div className="text-xs uppercase tracking-wider text-muted-foreground">Analysis complete</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight md:text-4xl">
-            Your track, <span className="text-gradient-insight">unmuted</span>
+            {input.trackName}, <span className="text-gradient-insight">unmuted</span>
           </h1>
           <p className="mt-2 max-w-xl text-sm text-muted-foreground">
             A guided walkthrough — emotional, technical, and strategic.
           </p>
         </div>
 
-        {/* Phase 1 */}
         {phase >= 1 && (
           <Section
             tone="insight"
             phase="Phase 1"
-            title="Understanding"
-            subtitle="What your track is saying."
+            title="Creative & Lyrical Breakdown"
+            subtitle="Grounded in your lyrics and intention."
           >
             <div className="grid gap-4 md:grid-cols-3">
-              <PhaseCard tone="insight" icon={Sparkles} label="Theme" value="Nostalgia & late-night reflection" />
-              <PhaseCard tone="insight" icon={Music} label="Genre" value="Lo-fi · Alt R&B" />
-              <PhaseCard tone="insight" icon={BookText} label="Lyrics interpretation" value="Themes of memory, distance, and quiet hope." />
+              <PhaseCard tone="insight" icon={Sparkles} label="Theme" value={result.theme} />
+              <div className="glass-card rounded-xl p-5">
+                <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-insight/10 ring-1 ring-insight/20 text-insight">
+                  <Music className="h-4 w-4" />
+                </div>
+                <div className="mt-3 text-xs uppercase tracking-wider text-muted-foreground">Genre reading</div>
+                <div className="mt-1 flex items-center gap-2 text-sm font-medium">
+                  {result.genreReading.aligned ? (
+                    <CheckCircle2 className="h-4 w-4 text-primary" />
+                  ) : (
+                    <AlertTriangle className="h-4 w-4 text-highlight" />
+                  )}
+                  <span>{input.genre || "—"} · {result.genreReading.aligned ? "Aligned" : "Drift detected"}</span>
+                </div>
+                <p className="mt-2 text-sm text-muted-foreground">{result.genreReading.verdict}</p>
+              </div>
+              <PhaseCard tone="insight" icon={BookText} label="Lyrics insight" value={`${result.lyricsInsight.tone} · ${result.lyricsInsight.subject}`} />
+            </div>
+
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <div className="glass-card rounded-2xl p-6">
+                <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                  <Quote className="h-4 w-4 text-insight" />
+                  Lyrical message
+                </div>
+                <p className="text-sm text-foreground/85">{result.lyricsInsight.message}</p>
+                {result.lyricsInsight.hooks.length > 0 && (
+                  <div className="mt-4">
+                    <div className="text-xs uppercase tracking-wider text-muted-foreground">Hook phrases</div>
+                    <ul className="mt-2 space-y-1.5">
+                      {result.lyricsInsight.hooks.map((h, i) => (
+                        <li key={i} className="rounded-md border border-border bg-surface/40 px-3 py-2 text-sm italic text-foreground/90">
+                          “{h}”
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              <div className="glass-card rounded-2xl p-6">
+                <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                  <Sparkles className="h-4 w-4 text-highlight" />
+                  Mood signature
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {result.moodSignature.map((m, i) => (
+                    <span key={i} className="rounded-full bg-highlight/15 px-3 py-1 text-xs font-medium text-highlight">
+                      {m}
+                    </span>
+                  ))}
+                </div>
+                <div className="mt-6 rounded-xl border border-primary/30 bg-primary/5 p-4">
+                  <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-primary">
+                    <Mic2 className="h-3.5 w-3.5" />
+                    Producer note
+                  </div>
+                  <p className="mt-2 text-sm text-foreground/90">{result.producerNote}</p>
+                </div>
+              </div>
             </div>
           </Section>
         )}
