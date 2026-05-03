@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   BookText,
@@ -14,8 +14,17 @@ import {
   Music2,
   Instagram,
   ArrowRight,
+  CheckCircle2,
+  AlertTriangle,
+  Quote,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import type { Phase1Result } from "@/server/analyze.functions";
+
+type StoredPhase1 = {
+  input: { trackName: string; genre?: string; language?: string; mood?: string; intention?: string };
+  result: Phase1Result;
+};
 
 export const Route = createFileRoute("/insights")({
   head: () => ({
