@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useRef } from "react";
-import { Upload as UploadIcon, FileMusic, X } from "lucide-react";
+import { Upload as UploadIcon, FileMusic, X, AlertCircle } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 
 export const Route = createFileRoute("/upload")({
@@ -17,22 +17,47 @@ function UploadPage() {
   const navigate = useNavigate();
   const [drag, setDrag] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [trackName, setTrackName] = useState("");
   const [genre, setGenre] = useState("");
   const [language, setLanguage] = useState("");
   const [mood, setMood] = useState("");
   const [lyrics, setLyrics] = useState("");
+  const [intention, setIntention] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   function pick(f: File | null | undefined) {
     if (!f) return;
     setFile(f);
-    // Auto-trigger analysis after brief settle
-    setTimeout(() => {
-      navigate({
-        to: "/analyzing",
-        search: { name: f.name, genre, mood },
-      });
-    }, 600);
+    if (!trackName) setTrackName(f.name.replace(/\.[^.]+$/, ""));
+  }
+
+  function startAnalysis() {
+    setError(null);
+    if (!file) {
+      setError("Please upload an audio file first.");
+      return;
+    }
+    if (!trackName.trim()) {
+      setError("Track name is required.");
+      return;
+    }
+    if (lyrics.trim().length < 10) {
+      setError("Please paste lyrics or at least your hook lines (min 10 characters).");
+      return;
+    }
+    const payload = {
+      trackName: trackName.trim(),
+      genre: genre.trim(),
+      language: language.trim(),
+      mood: mood.trim(),
+      lyrics: lyrics.trim(),
+      intention: intention.trim(),
+      fileName: file.name,
+    };
+    sessionStorage.setItem("unmute:input", JSON.stringify(payload));
+    sessionStorage.removeItem("unmute:phase1");
+    navigate({ to: "/analyzing", search: { name: payload.trackName } });
   }
 
   return (
@@ -43,15 +68,12 @@ function UploadPage() {
           <div className="text-xs uppercase tracking-wider text-muted-foreground">New analysis</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Upload your track</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Analysis begins automatically once your file lands.
+            Lyrics power Phase 1 — AI listens to what you mean, not just what you play.
           </p>
         </div>
 
         <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDrag(true);
-          }}
+          onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => {
             e.preventDefault();
@@ -59,7 +81,7 @@ function UploadPage() {
             pick(e.dataTransfer.files?.[0]);
           }}
           onClick={() => inputRef.current?.click()}
-          className={`mt-8 cursor-pointer rounded-2xl border-2 border-dashed p-12 text-center transition ${
+          className={`mt-8 cursor-pointer rounded-2xl border-2 border-dashed p-10 text-center transition ${
             drag ? "border-primary bg-primary/5" : "border-border bg-card/40 hover:bg-card/60"
           }`}
         >
@@ -75,13 +97,10 @@ function UploadPage() {
               <FileMusic className="h-6 w-6 text-primary" />
               <div className="text-left">
                 <div className="font-medium">{file.name}</div>
-                <div className="text-xs text-muted-foreground">Starting analysis…</div>
+                <div className="text-xs text-muted-foreground">Ready · fill metadata below</div>
               </div>
               <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setFile(null);
-                }}
+                onClick={(e) => { e.stopPropagation(); setFile(null); }}
                 className="ml-2 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 <X className="h-4 w-4" />
@@ -98,29 +117,63 @@ function UploadPage() {
           )}
         </div>
 
-        <section className="mt-8 grid gap-3 md:grid-cols-2">
-          <Input label="Genre (optional)" value={genre} onChange={setGenre} placeholder="e.g. Lo-fi" />
-          <Input label="Language (optional)" value={language} onChange={setLanguage} placeholder="e.g. English" />
-          <Input label="Mood / Theme (optional)" value={mood} onChange={setMood} placeholder="e.g. Nostalgic" />
+        <section className="mt-8 grid gap-4 md:grid-cols-2">
+          <Field label="Track name *" value={trackName} onChange={setTrackName} placeholder="e.g. Tungsten Nights" />
+          <Field label="Intended genre" value={genre} onChange={setGenre} placeholder="e.g. Lo-fi, Alt R&B" />
+          <Field label="Language" value={language} onChange={setLanguage} placeholder="e.g. English" />
+          <Field label="Mood / Theme" value={mood} onChange={setMood} placeholder="e.g. Nostalgic, late-night" />
+
           <div className="md:col-span-2">
             <label className="mb-1.5 block text-xs uppercase tracking-wider text-muted-foreground">
-              Lyrics (optional)
+              Lyrics or hook lines *
             </label>
             <textarea
               value={lyrics}
               onChange={(e) => setLyrics(e.target.value)}
-              rows={4}
-              placeholder="Paste lyrics here for deeper analysis…"
+              rows={5}
+              placeholder="Paste full lyrics, or at least the hook lines. Phase 1 analyzes what you wrote."
+              className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
+            />
+            <div className="mt-1 text-xs text-muted-foreground">
+              Required — the AI will ask for these if missing.
+            </div>
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="mb-1.5 block text-xs uppercase tracking-wider text-muted-foreground">
+              Artist intention
+            </label>
+            <textarea
+              value={intention}
+              onChange={(e) => setIntention(e.target.value)}
+              rows={3}
+              placeholder="What do you want this track to feel like?"
               className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
             />
           </div>
         </section>
+
+        {error && (
+          <div className="mt-6 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <div className="mt-8 flex justify-end">
+          <button
+            onClick={startAnalysis}
+            className="rounded-md bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+          >
+            Start analysis
+          </button>
+        </div>
       </main>
     </div>
   );
 }
 
-function Input({
+function Field({
   label,
   value,
   onChange,
