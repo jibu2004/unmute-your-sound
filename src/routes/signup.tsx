@@ -20,7 +20,7 @@ function Signup() {
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    navigate({ to: "/onboarding" });
+    navigate({ to: "/verify", search: { email } });
   }
 
   return (
@@ -58,7 +58,7 @@ function Signup() {
           </div>
 
           <button
-            onClick={() => navigate({ to: "/onboarding" })}
+            onClick={() => navigate({ to: "/verify", search: { email: email || "you@studio.com" } })}
             className="flex w-full items-center justify-center gap-2 rounded-md border border-border bg-card py-2.5 text-sm hover:bg-accent"
           >
             <GoogleIcon /> Continue with Google

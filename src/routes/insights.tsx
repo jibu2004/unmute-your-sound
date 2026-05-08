@@ -8,7 +8,6 @@ import {
   Mic2,
   CheckCircle2,
   AlertTriangle,
-  Activity,
   Users,
   Target,
   Wand2,
