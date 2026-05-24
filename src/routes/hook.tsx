@@ -1,0 +1,402 @@
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Play, Pause, RotateCcw, Sparkles, ArrowLeft, ArrowRight, Zap } from "lucide-react";
+import { AppHeader } from "@/components/AppHeader";
+import type { FullAnalysis, HookAnalysis } from "@/server/analyze.functions";
+
+export const Route = createFileRoute("/hook")({
+  head: () => ({
+    meta: [
+      { title: "Hook analysis — UNMUTE" },
+      { name: "description", content: "Locate the moments that hold attention." },
+    ],
+  }),
+  component: HookPage,
+});
+
+const BAR_COUNT = 140;
+const FALLBACK_HOOK: HookAnalysis = {
+  hookLine: "Tell me how the silence sounds tonight",
+  startSec: 48,
+  endSec: 64,
+  hookScore: 87,
+  replayPotential: 81,
+  reason: "Repeats with rising melodic contour and emotional payoff.",
+};
+
+function HookPage() {
+  const navigate = useNavigate();
+  const [analysis, setAnalysis] = useState<FullAnalysis | null>(null);
+  const [trackName, setTrackName] = useState<string>("Untitled track");
+  const [duration, setDuration] = useState(180); // seconds, estimated
+  const [head, setHead] = useState(0); // seconds
+  const [playing, setPlaying] = useState(false);
+  const [loop, setLoop] = useState(true);
+  const rafRef = useRef<number | null>(null);
+  const lastTickRef = useRef<number>(0);
+
+  // Load analysis from sessionStorage
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("unmute:analysis");
+      if (raw) {
+        const parsed = JSON.parse(raw) as { input?: { trackName?: string }; result?: FullAnalysis };
+        if (parsed.result) {
+          setAnalysis(parsed.result);
+          if (parsed.input?.trackName) setTrackName(parsed.input.trackName);
+          const est = Math.max(parsed.result.hook.endSec + 20, 120);
+          setDuration(Math.min(est, 240));
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const hook = analysis?.hook ?? FALLBACK_HOOK;
+
+  // Reset playhead when hook bounds change
+  useEffect(() => {
+    setHead(hook.startSec);
+  }, [hook.startSec, hook.endSec]);
+
+  // Animation loop for playback
+  useEffect(() => {
+    if (!playing) return;
+    lastTickRef.current = performance.now();
+    const tick = (now: number) => {
+      const dt = (now - lastTickRef.current) / 1000;
+      lastTickRef.current = now;
+      setHead((h) => {
+        const next = h + dt;
+        if (next >= hook.endSec) {
+          if (loop) return hook.startSec;
+          setPlaying(false);
+          return hook.endSec;
+        }
+        return next;
+      });
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, [playing, loop, hook.startSec, hook.endSec]);
+
+  // Generate a stable pseudo waveform shape from the track name
+  const bars = useMemo(() => {
+    const seed = hashString(trackName + (hook.hookLine || ""));
+    return Array.from({ length: BAR_COUNT }).map((_, i) => {
+      const n = noise(i, seed);
+      const env = Math.sin((i / BAR_COUNT) * Math.PI); // fade in/out envelope
+      const v = 0.18 + n * 0.55 + env * 0.35;
+      return Math.min(1, Math.max(0.08, v));
+    });
+  }, [trackName, hook.hookLine]);
+
+  function pct(sec: number) {
+    return (sec / duration) * 100;
+  }
+  function secFromPct(p: number) {
+    return Math.max(0, Math.min(duration, (p / 100) * duration));
+  }
+
+  function onScrub(e: React.MouseEvent<HTMLDivElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const p = ((e.clientX - rect.left) / rect.width) * 100;
+    setHead(secFromPct(p));
+  }
+
+  function togglePlay() {
+    if (head < hook.startSec || head >= hook.endSec) setHead(hook.startSec);
+    setPlaying((p) => !p);
+  }
+
+  const insideHook = head >= hook.startSec && head <= hook.endSec;
+  const inHookProgress = ((head - hook.startSec) / (hook.endSec - hook.startSec)) * 100;
+
+  return (
+    <div className="min-h-screen">
+      <AppHeader />
+      <main className="mx-auto max-w-6xl px-6 py-10">
+        {/* Header */}
+        <div className="flex flex-wrap items-end justify-between gap-4 anim-fade-up">
+          <div>
+            <div className="flex items-center gap-2 text-xs uppercase tracking-[0.25em] text-highlight" style={{ color: "oklch(0.78 0.19 125)" }}>
+              <Sparkles className="h-3.5 w-3.5" /> Phase · Hook analysis
+            </div>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight md:text-4xl">{trackName}</h1>
+            <p className="mt-2 max-w-xl text-sm text-muted-foreground">
+              The moment that holds attention. Scrub the waveform or hit play to hear the strongest hook section in isolation.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/insights"
+              className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
+            >
+              <ArrowLeft className="h-4 w-4" /> Insights
+            </Link>
+            <Link
+              to="/upload"
+              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+            >
+              New track <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </div>
+
+        {/* Stat strip */}
+        <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Stat label="Hook score" value={`${Math.round(hook.hookScore)}`} suffix="/100" accent="highlight" />
+          <Stat label="Replay potential" value={`${Math.round(hook.replayPotential)}`} suffix="/100" accent="primary" />
+          <Stat label="Hook window" value={`${formatTime(hook.startSec)}–${formatTime(hook.endSec)}`} accent="muted" />
+          <Stat label="Duration" value={`${(hook.endSec - hook.startSec).toFixed(1)}s`} accent="muted" />
+        </div>
+
+        {/* Waveform card */}
+        <section className="relative mt-6 overflow-hidden rounded-2xl border border-border/60 glass-card p-5 md:p-8">
+          {/* Hook badge */}
+          <div className="mb-4 flex items-center justify-between text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
+            <span className="flex items-center gap-2">
+              <span className="inline-block h-2 w-2 rounded-full" style={{ background: "oklch(0.78 0.19 125)" }} />
+              Hook region {formatTime(hook.startSec)} → {formatTime(hook.endSec)}
+            </span>
+            <span className="font-mono text-foreground/80">{formatTime(head)} / {formatTime(duration)}</span>
+          </div>
+
+          {/* Waveform */}
+          <div
+            onClick={onScrub}
+            className="relative h-48 w-full cursor-pointer select-none overflow-hidden rounded-xl border border-border/40 bg-card/40 px-3 md:h-56"
+          >
+            {/* Hook region overlay */}
+            <span
+              className="pointer-events-none absolute inset-y-0 rounded-md border border-highlight/50"
+              style={{
+                left: `${pct(hook.startSec)}%`,
+                width: `${pct(hook.endSec) - pct(hook.startSec)}%`,
+                background:
+                  "linear-gradient(180deg, oklch(0.78 0.19 125 / 0.12), oklch(0.78 0.19 125 / 0.04))",
+                boxShadow: "0 0 40px oklch(0.78 0.19 125 / 0.18) inset",
+              }}
+            />
+            {/* Bars */}
+            <div className="absolute inset-0 flex items-center gap-[2px] px-3">
+              {bars.map((v, i) => {
+                const t = (i / BAR_COUNT) * duration;
+                const inHook = t >= hook.startSec && t <= hook.endSec;
+                const played = t <= head;
+                const reactive = playing && inHook && Math.abs(t - head) < 4;
+                const colorBase = inHook
+                  ? "oklch(0.78 0.19 125)"
+                  : played
+                    ? "oklch(0.69 0.18 145)"
+                    : "oklch(0.96 0.005 250 / 0.32)";
+                const h = v * 100 * (reactive ? 1.18 : 1);
+                return (
+                  <span
+                    key={i}
+                    className="w-[3px] rounded-full"
+                    style={{
+                      height: `${h}%`,
+                      background: colorBase,
+                      opacity: inHook ? 1 : played ? 0.9 : 0.65,
+                      boxShadow:
+                        inHook && reactive ? "0 0 8px oklch(0.78 0.19 125 / 0.8)" : "none",
+                      transition: "height 80ms linear, opacity 200ms ease",
+                    }}
+                  />
+                );
+              })}
+            </div>
+            {/* Playhead */}
+            <div
+              className="pointer-events-none absolute inset-y-0"
+              style={{ left: `calc(${pct(head)}% )` }}
+            >
+              <span className="absolute inset-y-0 w-[2px] bg-foreground/90" />
+              <span className="absolute -top-1 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full bg-foreground shadow-[0_0_0_4px_oklch(1_0_0_/_0.08)]" />
+              {insideHook && (
+                <span
+                  className="absolute left-1/2 top-1/2 h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full"
+                  style={{
+                    background:
+                      "radial-gradient(circle, oklch(0.78 0.19 125 / 0.35), transparent 70%)",
+                    animation: "hook-pulse 1.2s ease-out infinite",
+                  }}
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Hook progress + transport */}
+          <div className="mt-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={togglePlay}
+                aria-label={playing ? "Pause hook" : "Play hook"}
+                className="group relative inline-flex h-12 w-12 items-center justify-center rounded-full text-background transition"
+                style={{ background: "oklch(0.78 0.19 125)" }}
+              >
+                {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 translate-x-[1px]" />}
+                <span
+                  className="absolute inset-0 rounded-full"
+                  style={{
+                    boxShadow: playing
+                      ? "0 0 0 0 oklch(0.78 0.19 125 / 0.6)"
+                      : "0 0 0 0 oklch(0.78 0.19 125 / 0)",
+                    animation: playing ? "btn-ring 1.6s ease-out infinite" : "none",
+                  }}
+                />
+              </button>
+              <button
+                onClick={() => {
+                  setHead(hook.startSec);
+                  setPlaying(false);
+                }}
+                className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Reset
+              </button>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={loop}
+                  onChange={(e) => setLoop(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-primary"
+                />
+                Loop hook
+              </label>
+            </div>
+
+            <div className="min-w-[180px]">
+              <div className="mb-1 flex items-center justify-between text-[11px] uppercase tracking-wider text-muted-foreground">
+                <span>In-hook progress</span>
+                <span className="font-mono">{Math.max(0, Math.min(100, Math.round(inHookProgress)))}%</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-border/60">
+                <span
+                  className="block h-full rounded-full"
+                  style={{
+                    width: `${Math.max(0, Math.min(100, inHookProgress))}%`,
+                    background: "linear-gradient(90deg, oklch(0.78 0.19 125), oklch(0.69 0.18 145))",
+                    transition: "width 80ms linear",
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Hook detail */}
+        <section className="mt-6 grid gap-4 md:grid-cols-[1.4fr_1fr]">
+          <div className="rounded-2xl border border-border/60 glass-card p-6">
+            <div className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground">Strongest hook</div>
+            <blockquote
+              className="mt-3 border-l-2 pl-4 text-2xl font-medium leading-snug text-foreground"
+              style={{ borderColor: "oklch(0.78 0.19 125)" }}
+            >
+              “{hook.hookLine}”
+            </blockquote>
+            <p className="mt-4 text-sm text-muted-foreground">{hook.reason}</p>
+          </div>
+          <div className="rounded-2xl border border-border/60 glass-card p-6">
+            <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.25em] text-primary">
+              <Zap className="h-3.5 w-3.5" /> Why it holds attention
+            </div>
+            <ul className="mt-4 space-y-3 text-sm">
+              <Reason value={Math.round(hook.hookScore)} label="Hook strength" color="oklch(0.78 0.19 125)" />
+              <Reason value={Math.round(hook.replayPotential)} label="Replay potential" color="oklch(0.69 0.18 145)" />
+              <Reason
+                value={Math.round(((hook.endSec - hook.startSec) / Math.max(duration, 1)) * 100)}
+                label="Share of track"
+                color="oklch(0.55 0.24 295)"
+              />
+            </ul>
+          </div>
+        </section>
+      </main>
+
+      <style>{`
+        @keyframes hook-pulse {
+          0% { transform: translate(-50%, -50%) scale(0.6); opacity: 0.9; }
+          100% { transform: translate(-50%, -50%) scale(1.6); opacity: 0; }
+        }
+        @keyframes btn-ring {
+          0% { box-shadow: 0 0 0 0 oklch(0.78 0.19 125 / 0.55); }
+          100% { box-shadow: 0 0 0 18px oklch(0.78 0.19 125 / 0); }
+        }
+      `}</style>
+    </div>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  suffix,
+  accent,
+}: {
+  label: string;
+  value: string;
+  suffix?: string;
+  accent: "primary" | "highlight" | "muted";
+}) {
+  const color =
+    accent === "primary"
+      ? "oklch(0.69 0.18 145)"
+      : accent === "highlight"
+        ? "oklch(0.78 0.19 125)"
+        : undefined;
+  return (
+    <div className="rounded-xl border border-border/60 bg-card/60 p-4">
+      <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="mt-1 flex items-baseline gap-1">
+        <span className="text-2xl font-semibold tracking-tight" style={color ? { color } : undefined}>
+          {value}
+        </span>
+        {suffix && <span className="text-xs text-muted-foreground">{suffix}</span>}
+      </div>
+    </div>
+  );
+}
+
+function Reason({ value, label, color }: { value: number; label: string; color: string }) {
+  return (
+    <li>
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="font-mono">{value}%</span>
+      </div>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border/60">
+        <span
+          className="block h-full rounded-full"
+          style={{ width: `${Math.max(0, Math.min(100, value))}%`, background: color }}
+        />
+      </div>
+    </li>
+  );
+}
+
+function formatTime(sec: number) {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${r.toString().padStart(2, "0")}`;
+}
+
+function hashString(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function noise(i: number, seed: number) {
+  const x = Math.sin((i + 1) * 12.9898 + (seed % 1000) * 0.017) * 43758.5453;
+  return Math.abs(x - Math.floor(x));
+}

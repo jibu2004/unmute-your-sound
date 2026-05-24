@@ -1,12 +1,13 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { Logo } from "./Logo";
-import { History, Home, Upload } from "lucide-react";
+import { History, Home, Upload, Zap } from "lucide-react";
 
 export function AppHeader() {
   const { pathname } = useLocation();
   const items = [
     { to: "/home", label: "Home", icon: Home },
     { to: "/upload", label: "Upload", icon: Upload },
+    { to: "/hook", label: "Hook", icon: Zap },
     { to: "/history", label: "History", icon: History },
   ] as const;
 
