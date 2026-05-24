@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useRef } from "react";
 import { Upload as UploadIcon, FileMusic, X, AlertCircle } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { saveAudioFile } from "@/lib/audio-store";
 
 export const Route = createFileRoute("/upload")({
   head: () => ({
