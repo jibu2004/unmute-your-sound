@@ -228,7 +228,34 @@ function HookPage() {
   return (
     <div className="min-h-screen">
       <AppHeader />
+      {audioUrl && (
+        <audio
+          ref={audioRef}
+          src={audioUrl}
+          preload="auto"
+          playsInline
+          className="hidden"
+        />
+      )}
       <main className="mx-auto max-w-6xl px-6 py-10">
+        {!audioUrl && (
+          <div className="mb-6 flex items-start gap-2 rounded-md border border-border/60 bg-card/60 p-3 text-sm text-muted-foreground">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              No audio loaded — playback is simulated.{" "}
+              <Link to="/upload" className="text-primary underline-offset-4 hover:underline">
+                Upload a track
+              </Link>{" "}
+              to hear the real hook.
+            </span>
+          </div>
+        )}
+        {audioError && (
+          <div className="mb-6 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{audioError}</span>
+          </div>
+        )}
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4 anim-fade-up">
           <div>
