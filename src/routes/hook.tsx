@@ -284,8 +284,8 @@ function HookPage() {
             <span
               className="pointer-events-none absolute inset-y-0 rounded-md border border-highlight/50"
               style={{
-                left: `${pct(hook.startSec)}%`,
-                width: `${pct(hook.endSec) - pct(hook.startSec)}%`,
+                left: `${pct(safeStart)}%`,
+                width: `${pct(safeEnd) - pct(safeStart)}%`,
                 background:
                   "linear-gradient(180deg, oklch(0.78 0.19 125 / 0.12), oklch(0.78 0.19 125 / 0.04))",
                 boxShadow: "0 0 40px oklch(0.78 0.19 125 / 0.18) inset",
