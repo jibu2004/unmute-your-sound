@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useRef } from "react";
 import { Upload as UploadIcon, FileMusic, X, AlertCircle } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { saveAudioFile } from "@/lib/audio-store";
 
 export const Route = createFileRoute("/upload")({
   head: () => ({
@@ -32,7 +33,7 @@ function UploadPage() {
     if (!trackName) setTrackName(f.name.replace(/\.[^.]+$/, ""));
   }
 
-  function startAnalysis() {
+  async function startAnalysis() {
     setError(null);
     if (!file) {
       setError("Please upload an audio file first.");
@@ -57,6 +58,11 @@ function UploadPage() {
     };
     sessionStorage.setItem("unmute:input", JSON.stringify(payload));
     sessionStorage.removeItem("unmute:phase1");
+    try {
+      await saveAudioFile(file);
+    } catch (e) {
+      console.error("Failed to persist audio", e);
+    }
     navigate({ to: "/analyzing", search: { name: payload.trackName } });
   }
 

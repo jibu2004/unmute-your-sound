@@ -1,8 +1,9 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Play, Pause, RotateCcw, Sparkles, ArrowLeft, ArrowRight, Zap } from "lucide-react";
+import { Play, Pause, RotateCcw, Sparkles, ArrowLeft, ArrowRight, Zap, Volume2, VolumeX, AlertCircle } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import type { FullAnalysis, HookAnalysis } from "@/server/analyze.functions";
+import { getAudioUrl, getAudioMeta } from "@/lib/audio-store";
 
 export const Route = createFileRoute("/hook")({
   head: () => ({
@@ -28,12 +29,15 @@ function HookPage() {
   const navigate = useNavigate();
   const [analysis, setAnalysis] = useState<FullAnalysis | null>(null);
   const [trackName, setTrackName] = useState<string>("Untitled track");
-  const [duration, setDuration] = useState(180); // seconds, estimated
+  const [duration, setDuration] = useState(180); // seconds, falls back to estimate
   const [head, setHead] = useState(0); // seconds
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
-  const rafRef = useRef<number | null>(null);
-  const lastTickRef = useRef<number>(0);
+  const [muted, setMuted] = useState(false);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioReady, setAudioReady] = useState(false);
+  const [audioError, setAudioError] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   // Load analysis from sessionStorage
   useEffect(() => {
@@ -51,45 +55,120 @@ function HookPage() {
     } catch {
       /* ignore */
     }
+    setAudioUrl(getAudioUrl());
+    const meta = getAudioMeta();
+    if (meta && !trackName) setTrackName(meta.name.replace(/\.[^.]+$/, ""));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const hook = analysis?.hook ?? FALLBACK_HOOK;
 
-  // Reset playhead when hook bounds change
-  useEffect(() => {
-    setHead(hook.startSec);
-  }, [hook.startSec, hook.endSec]);
+  // Clamp hook bounds to actual duration once known
+  const safeStart = Math.max(0, Math.min(hook.startSec, duration - 1));
+  const safeEnd = Math.max(safeStart + 1, Math.min(hook.endSec, duration));
 
-  // Animation loop for playback
+  // Reset playhead when hook bounds or audio change
   useEffect(() => {
+    setHead(safeStart);
+    setPlaying(false);
+    if (audioRef.current) {
+      try {
+        audioRef.current.currentTime = safeStart;
+      } catch {
+        /* will retry after loadedmetadata */
+      }
+    }
+  }, [safeStart, safeEnd, audioUrl]);
+
+  // Audio element lifecycle: real playback drives the playhead
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+
+    const onLoaded = () => {
+      setAudioReady(true);
+      setAudioError(null);
+      if (Number.isFinite(el.duration) && el.duration > 0) {
+        setDuration(el.duration);
+      }
+      try {
+        el.currentTime = safeStart;
+      } catch {
+        /* ignore */
+      }
+    };
+    const onTime = () => {
+      const t = el.currentTime;
+      if (t >= safeEnd - 0.02) {
+        if (loop) {
+          el.currentTime = safeStart;
+        } else {
+          el.pause();
+          setPlaying(false);
+          setHead(safeEnd);
+          return;
+        }
+      }
+      setHead(el.currentTime);
+    };
+    const onPlay = () => setPlaying(true);
+    const onPause = () => setPlaying(false);
+    const onError = () => {
+      setAudioError("Audio failed to load. Re-upload the track to enable playback.");
+      setAudioReady(false);
+      setPlaying(false);
+    };
+
+    el.addEventListener("loadedmetadata", onLoaded);
+    el.addEventListener("timeupdate", onTime);
+    el.addEventListener("play", onPlay);
+    el.addEventListener("pause", onPause);
+    el.addEventListener("error", onError);
+
+    return () => {
+      el.removeEventListener("loadedmetadata", onLoaded);
+      el.removeEventListener("timeupdate", onTime);
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("pause", onPause);
+      el.removeEventListener("error", onError);
+    };
+  }, [audioUrl, safeStart, safeEnd, loop]);
+
+  // Keep muted state in sync
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.muted = muted;
+  }, [muted]);
+
+  // Fallback simulation when no audio file is present
+  useEffect(() => {
+    if (audioUrl) return;
     if (!playing) return;
-    lastTickRef.current = performance.now();
+    let raf = 0;
+    let last = performance.now();
     const tick = (now: number) => {
-      const dt = (now - lastTickRef.current) / 1000;
-      lastTickRef.current = now;
+      const dt = (now - last) / 1000;
+      last = now;
       setHead((h) => {
         const next = h + dt;
-        if (next >= hook.endSec) {
-          if (loop) return hook.startSec;
+        if (next >= safeEnd) {
+          if (loop) return safeStart;
           setPlaying(false);
-          return hook.endSec;
+          return safeEnd;
         }
         return next;
       });
-      rafRef.current = requestAnimationFrame(tick);
+      raf = requestAnimationFrame(tick);
     };
-    rafRef.current = requestAnimationFrame(tick);
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    };
-  }, [playing, loop, hook.startSec, hook.endSec]);
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [audioUrl, playing, loop, safeStart, safeEnd]);
 
   // Generate a stable pseudo waveform shape from the track name
   const bars = useMemo(() => {
     const seed = hashString(trackName + (hook.hookLine || ""));
     return Array.from({ length: BAR_COUNT }).map((_, i) => {
       const n = noise(i, seed);
-      const env = Math.sin((i / BAR_COUNT) * Math.PI); // fade in/out envelope
+      const env = Math.sin((i / BAR_COUNT) * Math.PI);
       const v = 0.18 + n * 0.55 + env * 0.35;
       return Math.min(1, Math.max(0.08, v));
     });
@@ -102,24 +181,81 @@ function HookPage() {
     return Math.max(0, Math.min(duration, (p / 100) * duration));
   }
 
+  function seek(sec: number) {
+    setHead(sec);
+    if (audioRef.current) {
+      try {
+        audioRef.current.currentTime = sec;
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
   function onScrub(e: React.MouseEvent<HTMLDivElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
     const p = ((e.clientX - rect.left) / rect.width) * 100;
-    setHead(secFromPct(p));
+    seek(secFromPct(p));
   }
 
-  function togglePlay() {
-    if (head < hook.startSec || head >= hook.endSec) setHead(hook.startSec);
+  async function togglePlay() {
+    const el = audioRef.current;
+    if (el && audioUrl) {
+      if (el.paused) {
+        if (el.currentTime < safeStart || el.currentTime >= safeEnd) {
+          el.currentTime = safeStart;
+        }
+        try {
+          await el.play();
+        } catch (err) {
+          console.error("audio play failed", err);
+          setAudioError("Playback blocked. Tap play again to start.");
+        }
+      } else {
+        el.pause();
+      }
+      return;
+    }
+    // simulation fallback
+    if (head < safeStart || head >= safeEnd) setHead(safeStart);
     setPlaying((p) => !p);
   }
 
-  const insideHook = head >= hook.startSec && head <= hook.endSec;
-  const inHookProgress = ((head - hook.startSec) / (hook.endSec - hook.startSec)) * 100;
+  const insideHook = head >= safeStart && head <= safeEnd;
+  const inHookProgress = ((head - safeStart) / Math.max(0.001, safeEnd - safeStart)) * 100;
+
 
   return (
     <div className="min-h-screen">
       <AppHeader />
+      {audioUrl && (
+        <audio
+          ref={audioRef}
+          src={audioUrl}
+          preload="auto"
+          playsInline
+          className="hidden"
+        />
+      )}
       <main className="mx-auto max-w-6xl px-6 py-10">
+        {!audioUrl && (
+          <div className="mb-6 flex items-start gap-2 rounded-md border border-border/60 bg-card/60 p-3 text-sm text-muted-foreground">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              No audio loaded — playback is simulated.{" "}
+              <Link to="/upload" className="text-primary underline-offset-4 hover:underline">
+                Upload a track
+              </Link>{" "}
+              to hear the real hook.
+            </span>
+          </div>
+        )}
+        {audioError && (
+          <div className="mb-6 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{audioError}</span>
+          </div>
+        )}
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4 anim-fade-up">
           <div>
@@ -151,8 +287,8 @@ function HookPage() {
         <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Hook score" value={`${Math.round(hook.hookScore)}`} suffix="/100" accent="highlight" />
           <Stat label="Replay potential" value={`${Math.round(hook.replayPotential)}`} suffix="/100" accent="primary" />
-          <Stat label="Hook window" value={`${formatTime(hook.startSec)}–${formatTime(hook.endSec)}`} accent="muted" />
-          <Stat label="Duration" value={`${(hook.endSec - hook.startSec).toFixed(1)}s`} accent="muted" />
+          <Stat label="Hook window" value={`${formatTime(safeStart)}–${formatTime(safeEnd)}`} accent="muted" />
+          <Stat label="Duration" value={`${(safeEnd - safeStart).toFixed(1)}s`} accent="muted" />
         </div>
 
         {/* Waveform card */}
@@ -161,7 +297,7 @@ function HookPage() {
           <div className="mb-4 flex items-center justify-between text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
             <span className="flex items-center gap-2">
               <span className="inline-block h-2 w-2 rounded-full" style={{ background: "oklch(0.78 0.19 125)" }} />
-              Hook region {formatTime(hook.startSec)} → {formatTime(hook.endSec)}
+              Hook region {formatTime(safeStart)} → {formatTime(safeEnd)}
             </span>
             <span className="font-mono text-foreground/80">{formatTime(head)} / {formatTime(duration)}</span>
           </div>
@@ -175,8 +311,8 @@ function HookPage() {
             <span
               className="pointer-events-none absolute inset-y-0 rounded-md border border-highlight/50"
               style={{
-                left: `${pct(hook.startSec)}%`,
-                width: `${pct(hook.endSec) - pct(hook.startSec)}%`,
+                left: `${pct(safeStart)}%`,
+                width: `${pct(safeEnd) - pct(safeStart)}%`,
                 background:
                   "linear-gradient(180deg, oklch(0.78 0.19 125 / 0.12), oklch(0.78 0.19 125 / 0.04))",
                 boxShadow: "0 0 40px oklch(0.78 0.19 125 / 0.18) inset",
@@ -186,7 +322,7 @@ function HookPage() {
             <div className="absolute inset-0 flex items-center gap-[2px] px-3">
               {bars.map((v, i) => {
                 const t = (i / BAR_COUNT) * duration;
-                const inHook = t >= hook.startSec && t <= hook.endSec;
+                const inHook = t >= safeStart && t <= safeEnd;
                 const played = t <= head;
                 const reactive = playing && inHook && Math.abs(t - head) < 4;
                 const colorBase = inHook
@@ -253,12 +389,21 @@ function HookPage() {
               </button>
               <button
                 onClick={() => {
-                  setHead(hook.startSec);
+                  seek(safeStart);
+                  if (audioRef.current) audioRef.current.pause();
                   setPlaying(false);
                 }}
                 className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground hover:text-foreground"
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Reset
+              </button>
+              <button
+                onClick={() => setMuted((m) => !m)}
+                aria-label={muted ? "Unmute" : "Mute"}
+                className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground hover:text-foreground"
+              >
+                {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                {muted ? "Muted" : "Audio"}
               </button>
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 <input
@@ -310,7 +455,7 @@ function HookPage() {
               <Reason value={Math.round(hook.hookScore)} label="Hook strength" color="oklch(0.78 0.19 125)" />
               <Reason value={Math.round(hook.replayPotential)} label="Replay potential" color="oklch(0.69 0.18 145)" />
               <Reason
-                value={Math.round(((hook.endSec - hook.startSec) / Math.max(duration, 1)) * 100)}
+                value={Math.round(((safeEnd - safeStart) / Math.max(duration, 1)) * 100)}
                 label="Share of track"
                 color="oklch(0.55 0.24 295)"
               />
