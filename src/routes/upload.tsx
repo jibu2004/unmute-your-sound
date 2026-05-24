@@ -33,7 +33,7 @@ function UploadPage() {
     if (!trackName) setTrackName(f.name.replace(/\.[^.]+$/, ""));
   }
 
-  function startAnalysis() {
+  async function startAnalysis() {
     setError(null);
     if (!file) {
       setError("Please upload an audio file first.");
@@ -58,6 +58,11 @@ function UploadPage() {
     };
     sessionStorage.setItem("unmute:input", JSON.stringify(payload));
     sessionStorage.removeItem("unmute:phase1");
+    try {
+      await saveAudioFile(file);
+    } catch (e) {
+      console.error("Failed to persist audio", e);
+    }
     navigate({ to: "/analyzing", search: { name: payload.trackName } });
   }
 
