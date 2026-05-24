@@ -295,7 +295,7 @@ function HookPage() {
             <div className="absolute inset-0 flex items-center gap-[2px] px-3">
               {bars.map((v, i) => {
                 const t = (i / BAR_COUNT) * duration;
-                const inHook = t >= hook.startSec && t <= hook.endSec;
+                const inHook = t >= safeStart && t <= safeEnd;
                 const played = t <= head;
                 const reactive = playing && inHook && Math.abs(t - head) < 4;
                 const colorBase = inHook
