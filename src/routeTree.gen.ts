@@ -13,6 +13,7 @@ import { Route as VerifyRouteImport } from './routes/verify'
 import { Route as UploadRouteImport } from './routes/upload'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
+import { Route as IntroRouteImport } from './routes/intro'
 import { Route as InsightsRouteImport } from './routes/insights'
 import { Route as HomeRouteImport } from './routes/home'
 import { Route as HistoryRouteImport } from './routes/history'
@@ -37,6 +38,11 @@ const SignupRoute = SignupRouteImport.update({
 const OnboardingRoute = OnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IntroRoute = IntroRouteImport.update({
+  id: '/intro',
+  path: '/intro',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InsightsRoute = InsightsRouteImport.update({
@@ -71,6 +77,7 @@ export interface FileRoutesByFullPath {
   '/history': typeof HistoryRoute
   '/home': typeof HomeRoute
   '/insights': typeof InsightsRoute
+  '/intro': typeof IntroRoute
   '/onboarding': typeof OnboardingRoute
   '/signup': typeof SignupRoute
   '/upload': typeof UploadRoute
@@ -82,6 +89,7 @@ export interface FileRoutesByTo {
   '/history': typeof HistoryRoute
   '/home': typeof HomeRoute
   '/insights': typeof InsightsRoute
+  '/intro': typeof IntroRoute
   '/onboarding': typeof OnboardingRoute
   '/signup': typeof SignupRoute
   '/upload': typeof UploadRoute
@@ -94,6 +102,7 @@ export interface FileRoutesById {
   '/history': typeof HistoryRoute
   '/home': typeof HomeRoute
   '/insights': typeof InsightsRoute
+  '/intro': typeof IntroRoute
   '/onboarding': typeof OnboardingRoute
   '/signup': typeof SignupRoute
   '/upload': typeof UploadRoute
@@ -107,6 +116,7 @@ export interface FileRouteTypes {
     | '/history'
     | '/home'
     | '/insights'
+    | '/intro'
     | '/onboarding'
     | '/signup'
     | '/upload'
@@ -118,6 +128,7 @@ export interface FileRouteTypes {
     | '/history'
     | '/home'
     | '/insights'
+    | '/intro'
     | '/onboarding'
     | '/signup'
     | '/upload'
@@ -129,6 +140,7 @@ export interface FileRouteTypes {
     | '/history'
     | '/home'
     | '/insights'
+    | '/intro'
     | '/onboarding'
     | '/signup'
     | '/upload'
@@ -141,6 +153,7 @@ export interface RootRouteChildren {
   HistoryRoute: typeof HistoryRoute
   HomeRoute: typeof HomeRoute
   InsightsRoute: typeof InsightsRoute
+  IntroRoute: typeof IntroRoute
   OnboardingRoute: typeof OnboardingRoute
   SignupRoute: typeof SignupRoute
   UploadRoute: typeof UploadRoute
@@ -175,6 +188,13 @@ declare module '@tanstack/react-router' {
       path: '/onboarding'
       fullPath: '/onboarding'
       preLoaderRoute: typeof OnboardingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/intro': {
+      id: '/intro'
+      path: '/intro'
+      fullPath: '/intro'
+      preLoaderRoute: typeof IntroRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/insights': {
@@ -221,6 +241,7 @@ const rootRouteChildren: RootRouteChildren = {
   HistoryRoute: HistoryRoute,
   HomeRoute: HomeRoute,
   InsightsRoute: InsightsRoute,
+  IntroRoute: IntroRoute,
   OnboardingRoute: OnboardingRoute,
   SignupRoute: SignupRoute,
   UploadRoute: UploadRoute,
