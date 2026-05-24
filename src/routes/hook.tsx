@@ -362,12 +362,21 @@ function HookPage() {
               </button>
               <button
                 onClick={() => {
-                  setHead(hook.startSec);
+                  seek(safeStart);
+                  if (audioRef.current) audioRef.current.pause();
                   setPlaying(false);
                 }}
                 className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground hover:text-foreground"
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Reset
+              </button>
+              <button
+                onClick={() => setMuted((m) => !m)}
+                aria-label={muted ? "Unmute" : "Mute"}
+                className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground hover:text-foreground"
+              >
+                {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                {muted ? "Muted" : "Audio"}
               </button>
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 <input
