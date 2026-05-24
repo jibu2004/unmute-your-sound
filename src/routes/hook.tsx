@@ -29,12 +29,15 @@ function HookPage() {
   const navigate = useNavigate();
   const [analysis, setAnalysis] = useState<FullAnalysis | null>(null);
   const [trackName, setTrackName] = useState<string>("Untitled track");
-  const [duration, setDuration] = useState(180); // seconds, estimated
+  const [duration, setDuration] = useState(180); // seconds, falls back to estimate
   const [head, setHead] = useState(0); // seconds
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
-  const rafRef = useRef<number | null>(null);
-  const lastTickRef = useRef<number>(0);
+  const [muted, setMuted] = useState(false);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioReady, setAudioReady] = useState(false);
+  const [audioError, setAudioError] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   // Load analysis from sessionStorage
   useEffect(() => {
@@ -52,45 +55,120 @@ function HookPage() {
     } catch {
       /* ignore */
     }
+    setAudioUrl(getAudioUrl());
+    const meta = getAudioMeta();
+    if (meta && !trackName) setTrackName(meta.name.replace(/\.[^.]+$/, ""));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const hook = analysis?.hook ?? FALLBACK_HOOK;
 
-  // Reset playhead when hook bounds change
-  useEffect(() => {
-    setHead(hook.startSec);
-  }, [hook.startSec, hook.endSec]);
+  // Clamp hook bounds to actual duration once known
+  const safeStart = Math.max(0, Math.min(hook.startSec, duration - 1));
+  const safeEnd = Math.max(safeStart + 1, Math.min(hook.endSec, duration));
 
-  // Animation loop for playback
+  // Reset playhead when hook bounds or audio change
   useEffect(() => {
+    setHead(safeStart);
+    setPlaying(false);
+    if (audioRef.current) {
+      try {
+        audioRef.current.currentTime = safeStart;
+      } catch {
+        /* will retry after loadedmetadata */
+      }
+    }
+  }, [safeStart, safeEnd, audioUrl]);
+
+  // Audio element lifecycle: real playback drives the playhead
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+
+    const onLoaded = () => {
+      setAudioReady(true);
+      setAudioError(null);
+      if (Number.isFinite(el.duration) && el.duration > 0) {
+        setDuration(el.duration);
+      }
+      try {
+        el.currentTime = safeStart;
+      } catch {
+        /* ignore */
+      }
+    };
+    const onTime = () => {
+      const t = el.currentTime;
+      if (t >= safeEnd - 0.02) {
+        if (loop) {
+          el.currentTime = safeStart;
+        } else {
+          el.pause();
+          setPlaying(false);
+          setHead(safeEnd);
+          return;
+        }
+      }
+      setHead(el.currentTime);
+    };
+    const onPlay = () => setPlaying(true);
+    const onPause = () => setPlaying(false);
+    const onError = () => {
+      setAudioError("Audio failed to load. Re-upload the track to enable playback.");
+      setAudioReady(false);
+      setPlaying(false);
+    };
+
+    el.addEventListener("loadedmetadata", onLoaded);
+    el.addEventListener("timeupdate", onTime);
+    el.addEventListener("play", onPlay);
+    el.addEventListener("pause", onPause);
+    el.addEventListener("error", onError);
+
+    return () => {
+      el.removeEventListener("loadedmetadata", onLoaded);
+      el.removeEventListener("timeupdate", onTime);
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("pause", onPause);
+      el.removeEventListener("error", onError);
+    };
+  }, [audioUrl, safeStart, safeEnd, loop]);
+
+  // Keep muted state in sync
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.muted = muted;
+  }, [muted]);
+
+  // Fallback simulation when no audio file is present
+  useEffect(() => {
+    if (audioUrl) return;
     if (!playing) return;
-    lastTickRef.current = performance.now();
+    let raf = 0;
+    let last = performance.now();
     const tick = (now: number) => {
-      const dt = (now - lastTickRef.current) / 1000;
-      lastTickRef.current = now;
+      const dt = (now - last) / 1000;
+      last = now;
       setHead((h) => {
         const next = h + dt;
-        if (next >= hook.endSec) {
-          if (loop) return hook.startSec;
+        if (next >= safeEnd) {
+          if (loop) return safeStart;
           setPlaying(false);
-          return hook.endSec;
+          return safeEnd;
         }
         return next;
       });
-      rafRef.current = requestAnimationFrame(tick);
+      raf = requestAnimationFrame(tick);
     };
-    rafRef.current = requestAnimationFrame(tick);
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    };
-  }, [playing, loop, hook.startSec, hook.endSec]);
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [audioUrl, playing, loop, safeStart, safeEnd]);
 
   // Generate a stable pseudo waveform shape from the track name
   const bars = useMemo(() => {
     const seed = hashString(trackName + (hook.hookLine || ""));
     return Array.from({ length: BAR_COUNT }).map((_, i) => {
       const n = noise(i, seed);
-      const env = Math.sin((i / BAR_COUNT) * Math.PI); // fade in/out envelope
+      const env = Math.sin((i / BAR_COUNT) * Math.PI);
       const v = 0.18 + n * 0.55 + env * 0.35;
       return Math.min(1, Math.max(0.08, v));
     });
@@ -103,19 +181,49 @@ function HookPage() {
     return Math.max(0, Math.min(duration, (p / 100) * duration));
   }
 
+  function seek(sec: number) {
+    setHead(sec);
+    if (audioRef.current) {
+      try {
+        audioRef.current.currentTime = sec;
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
   function onScrub(e: React.MouseEvent<HTMLDivElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
     const p = ((e.clientX - rect.left) / rect.width) * 100;
-    setHead(secFromPct(p));
+    seek(secFromPct(p));
   }
 
-  function togglePlay() {
-    if (head < hook.startSec || head >= hook.endSec) setHead(hook.startSec);
+  async function togglePlay() {
+    const el = audioRef.current;
+    if (el && audioUrl) {
+      if (el.paused) {
+        if (el.currentTime < safeStart || el.currentTime >= safeEnd) {
+          el.currentTime = safeStart;
+        }
+        try {
+          await el.play();
+        } catch (err) {
+          console.error("audio play failed", err);
+          setAudioError("Playback blocked. Tap play again to start.");
+        }
+      } else {
+        el.pause();
+      }
+      return;
+    }
+    // simulation fallback
+    if (head < safeStart || head >= safeEnd) setHead(safeStart);
     setPlaying((p) => !p);
   }
 
-  const insideHook = head >= hook.startSec && head <= hook.endSec;
-  const inHookProgress = ((head - hook.startSec) / (hook.endSec - hook.startSec)) * 100;
+  const insideHook = head >= safeStart && head <= safeEnd;
+  const inHookProgress = ((head - safeStart) / Math.max(0.001, safeEnd - safeStart)) * 100;
+
 
   return (
     <div className="min-h-screen">
