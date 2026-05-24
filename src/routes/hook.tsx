@@ -1,8 +1,9 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Play, Pause, RotateCcw, Sparkles, ArrowLeft, ArrowRight, Zap } from "lucide-react";
+import { Play, Pause, RotateCcw, Sparkles, ArrowLeft, ArrowRight, Zap, Volume2, VolumeX, AlertCircle } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import type { FullAnalysis, HookAnalysis } from "@/server/analyze.functions";
+import { getAudioUrl, getAudioMeta } from "@/lib/audio-store";
 
 export const Route = createFileRoute("/hook")({
   head: () => ({
