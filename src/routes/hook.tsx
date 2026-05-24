@@ -270,7 +270,7 @@ function HookPage() {
           <div className="mb-4 flex items-center justify-between text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
             <span className="flex items-center gap-2">
               <span className="inline-block h-2 w-2 rounded-full" style={{ background: "oklch(0.78 0.19 125)" }} />
-              Hook region {formatTime(hook.startSec)} → {formatTime(hook.endSec)}
+              Hook region {formatTime(safeStart)} → {formatTime(safeEnd)}
             </span>
             <span className="font-mono text-foreground/80">{formatTime(head)} / {formatTime(duration)}</span>
           </div>
