@@ -260,8 +260,8 @@ function HookPage() {
         <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Hook score" value={`${Math.round(hook.hookScore)}`} suffix="/100" accent="highlight" />
           <Stat label="Replay potential" value={`${Math.round(hook.replayPotential)}`} suffix="/100" accent="primary" />
-          <Stat label="Hook window" value={`${formatTime(hook.startSec)}–${formatTime(hook.endSec)}`} accent="muted" />
-          <Stat label="Duration" value={`${(hook.endSec - hook.startSec).toFixed(1)}s`} accent="muted" />
+          <Stat label="Hook window" value={`${formatTime(safeStart)}–${formatTime(safeEnd)}`} accent="muted" />
+          <Stat label="Duration" value={`${(safeEnd - safeStart).toFixed(1)}s`} accent="muted" />
         </div>
 
         {/* Waveform card */}
