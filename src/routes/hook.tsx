@@ -428,7 +428,7 @@ function HookPage() {
               <Reason value={Math.round(hook.hookScore)} label="Hook strength" color="oklch(0.78 0.19 125)" />
               <Reason value={Math.round(hook.replayPotential)} label="Replay potential" color="oklch(0.69 0.18 145)" />
               <Reason
-                value={Math.round(((hook.endSec - hook.startSec) / Math.max(duration, 1)) * 100)}
+                value={Math.round(((safeEnd - safeStart) / Math.max(duration, 1)) * 100)}
                 label="Share of track"
                 color="oklch(0.55 0.24 295)"
               />
