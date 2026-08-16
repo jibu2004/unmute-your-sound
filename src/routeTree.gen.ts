@@ -9,8 +9,6 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as VerifyRouteImport } from './routes/verify'
-import { Route as SignupRouteImport } from './routes/signup'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as IntroRouteImport } from './routes/intro'
 import { Route as InsightsRouteImport } from './routes/insights'
@@ -21,21 +19,10 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AnalyzingRouteImport } from './routes/analyzing'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AuthResetRouteImport } from './routes/auth.reset'
 import { Route as AuthenticatedUploadRouteImport } from './routes/_authenticated/upload'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedAnalysisJobIdRouteImport } from './routes/_authenticated/analysis.$jobId'
 
-const VerifyRoute = VerifyRouteImport.update({
-  id: '/verify',
-  path: '/verify',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SignupRoute = SignupRouteImport.update({
-  id: '/signup',
-  path: '/signup',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const OnboardingRoute = OnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
@@ -85,11 +72,6 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthResetRoute = AuthResetRouteImport.update({
-  id: '/reset',
-  path: '/reset',
-  getParentRoute: () => AuthRoute,
-} as any)
 const AuthenticatedUploadRoute = AuthenticatedUploadRouteImport.update({
   id: '/upload',
   path: '/upload',
@@ -110,35 +92,29 @@ const AuthenticatedAnalysisJobIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/analyzing': typeof AnalyzingRoute
-  '/auth': typeof AuthRouteWithChildren
+  '/auth': typeof AuthRoute
   '/history': typeof HistoryRoute
   '/home': typeof HomeRoute
   '/hook': typeof HookRoute
   '/insights': typeof InsightsRoute
   '/intro': typeof IntroRoute
   '/onboarding': typeof OnboardingRoute
-  '/signup': typeof SignupRoute
-  '/verify': typeof VerifyRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/upload': typeof AuthenticatedUploadRoute
-  '/auth/reset': typeof AuthResetRoute
   '/analysis/$jobId': typeof AuthenticatedAnalysisJobIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/analyzing': typeof AnalyzingRoute
-  '/auth': typeof AuthRouteWithChildren
+  '/auth': typeof AuthRoute
   '/history': typeof HistoryRoute
   '/home': typeof HomeRoute
   '/hook': typeof HookRoute
   '/insights': typeof InsightsRoute
   '/intro': typeof IntroRoute
   '/onboarding': typeof OnboardingRoute
-  '/signup': typeof SignupRoute
-  '/verify': typeof VerifyRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/upload': typeof AuthenticatedUploadRoute
-  '/auth/reset': typeof AuthResetRoute
   '/analysis/$jobId': typeof AuthenticatedAnalysisJobIdRoute
 }
 export interface FileRoutesById {
@@ -146,18 +122,15 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/analyzing': typeof AnalyzingRoute
-  '/auth': typeof AuthRouteWithChildren
+  '/auth': typeof AuthRoute
   '/history': typeof HistoryRoute
   '/home': typeof HomeRoute
   '/hook': typeof HookRoute
   '/insights': typeof InsightsRoute
   '/intro': typeof IntroRoute
   '/onboarding': typeof OnboardingRoute
-  '/signup': typeof SignupRoute
-  '/verify': typeof VerifyRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/upload': typeof AuthenticatedUploadRoute
-  '/auth/reset': typeof AuthResetRoute
   '/_authenticated/analysis/$jobId': typeof AuthenticatedAnalysisJobIdRoute
 }
 export interface FileRouteTypes {
@@ -172,11 +145,8 @@ export interface FileRouteTypes {
     | '/insights'
     | '/intro'
     | '/onboarding'
-    | '/signup'
-    | '/verify'
     | '/dashboard'
     | '/upload'
-    | '/auth/reset'
     | '/analysis/$jobId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -189,11 +159,8 @@ export interface FileRouteTypes {
     | '/insights'
     | '/intro'
     | '/onboarding'
-    | '/signup'
-    | '/verify'
     | '/dashboard'
     | '/upload'
-    | '/auth/reset'
     | '/analysis/$jobId'
   id:
     | '__root__'
@@ -207,11 +174,8 @@ export interface FileRouteTypes {
     | '/insights'
     | '/intro'
     | '/onboarding'
-    | '/signup'
-    | '/verify'
     | '/_authenticated/dashboard'
     | '/_authenticated/upload'
-    | '/auth/reset'
     | '/_authenticated/analysis/$jobId'
   fileRoutesById: FileRoutesById
 }
@@ -219,33 +183,17 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AnalyzingRoute: typeof AnalyzingRoute
-  AuthRoute: typeof AuthRouteWithChildren
+  AuthRoute: typeof AuthRoute
   HistoryRoute: typeof HistoryRoute
   HomeRoute: typeof HomeRoute
   HookRoute: typeof HookRoute
   InsightsRoute: typeof InsightsRoute
   IntroRoute: typeof IntroRoute
   OnboardingRoute: typeof OnboardingRoute
-  SignupRoute: typeof SignupRoute
-  VerifyRoute: typeof VerifyRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/verify': {
-      id: '/verify'
-      path: '/verify'
-      fullPath: '/verify'
-      preLoaderRoute: typeof VerifyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/signup': {
-      id: '/signup'
-      path: '/signup'
-      fullPath: '/signup'
-      preLoaderRoute: typeof SignupRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/onboarding': {
       id: '/onboarding'
       path: '/onboarding'
@@ -316,13 +264,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/auth/reset': {
-      id: '/auth/reset'
-      path: '/reset'
-      fullPath: '/auth/reset'
-      preLoaderRoute: typeof AuthResetRouteImport
-      parentRoute: typeof AuthRoute
-    }
     '/_authenticated/upload': {
       id: '/_authenticated/upload'
       path: '/upload'
@@ -362,29 +303,17 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
 const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
-interface AuthRouteChildren {
-  AuthResetRoute: typeof AuthResetRoute
-}
-
-const AuthRouteChildren: AuthRouteChildren = {
-  AuthResetRoute: AuthResetRoute,
-}
-
-const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AnalyzingRoute: AnalyzingRoute,
-  AuthRoute: AuthRouteWithChildren,
+  AuthRoute: AuthRoute,
   HistoryRoute: HistoryRoute,
   HomeRoute: HomeRoute,
   HookRoute: HookRoute,
   InsightsRoute: InsightsRoute,
   IntroRoute: IntroRoute,
   OnboardingRoute: OnboardingRoute,
-  SignupRoute: SignupRoute,
-  VerifyRoute: VerifyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
