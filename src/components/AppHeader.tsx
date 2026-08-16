@@ -1,15 +1,34 @@
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { Logo } from "./Logo";
-import { History, Home, Upload, Zap } from "lucide-react";
+import { History, Home, LayoutGrid, LogIn, LogOut, Upload, Zap } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 
 export function AppHeader() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const [email, setEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setEmail(data.session?.user.email ?? null));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setEmail(session?.user.email ?? null);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
   const items = [
     { to: "/home", label: "Home", icon: Home },
+    { to: "/dashboard", label: "Library", icon: LayoutGrid },
     { to: "/upload", label: "Upload", icon: Upload },
     { to: "/hook", label: "Hook", icon: Zap },
     { to: "/history", label: "History", icon: History },
   ] as const;
+
+  async function signOut() {
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
+  }
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/70 backdrop-blur-xl">
@@ -34,6 +53,29 @@ export function AppHeader() {
               </Link>
             );
           })}
+
+          <span className="mx-2 hidden h-5 w-px bg-border md:inline-block" />
+
+          {email ? (
+            <>
+              <span className="hidden max-w-[160px] truncate text-xs text-muted-foreground md:inline">{email}</span>
+              <button
+                onClick={() => void signOut()}
+                className="ml-1 flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <LogOut className="h-4 w-4" />
+                <span className="hidden sm:inline">Sign out</span>
+              </button>
+            </>
+          ) : (
+            <Link
+              to="/auth"
+              className="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <LogIn className="h-4 w-4" />
+              <span className="hidden sm:inline">Sign in</span>
+            </Link>
+          )}
         </nav>
       </div>
     </header>
