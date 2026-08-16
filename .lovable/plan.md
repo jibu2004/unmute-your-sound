@@ -48,13 +48,13 @@ Indexes on `tracks(user_id, created_at desc)`, `analysis_jobs(user_id)`, `analys
 
 - RLS enabled on both tables. No anonymous access at all.
 - Grants: `SELECT, INSERT, UPDATE, DELETE` to `authenticated`; `ALL` to `service_role`. No `anon` grant.
-- Four policies per table, all scoped to `auth.uid() = user_id` (select / insert with check / update / delete).
+- Four policies per table, all scoped to `auth.uid() = user_id`: select `USING`, insert `WITH CHECK`, delete `USING`, and update with **both** `USING (auth.uid() = user_id)` and `WITH CHECK (auth.uid() = user_id)` so a row's ownership can never be reassigned.
 - Realtime enabled on `analysis_jobs` (REPLICA IDENTITY FULL + added to the realtime publication) so the progress page gets live updates through the same RLS rules.
 
 ### Storage
 - Private bucket `tracks` (never public), allowed MIME types `audio/mpeg`, `audio/wav`, `audio/x-wav`, `audio/mp4`, `audio/x-m4a`; 50 MB limit.
-- Policies on `storage.objects` restrict select/insert/update/delete to objects whose first path segment equals `auth.uid()`.
-- Path format: `{user_id}/{track_id}/original.{ext}`. Playback uses short-lived signed URLs only — no public URLs.
+- Policies on `storage.objects` restrict select/insert/update/delete to objects in the `tracks` bucket whose first path segment equals `auth.uid()`.
+- Object key inside the bucket: `{user_id}/{track_id}/original.{ext}` — the bucket name is passed separately to the storage client and is **not** repeated in the key. Playback uses short-lived signed URLs only — no public URLs.
 
 ## 3. Auth
 
