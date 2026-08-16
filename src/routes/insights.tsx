@@ -12,8 +12,6 @@ import {
   Target,
   Wand2,
   Repeat,
-  Play,
-  Pause,
   ArrowRight,
   ArrowLeft,
   TrendingUp,
