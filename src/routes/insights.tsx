@@ -195,8 +195,8 @@ function Insights() {
                   <ArrowLeft className="h-4 w-4" /> {prev.label}
                 </button>
               ) : (
-                <Link to="/history" className="text-sm text-muted-foreground hover:text-foreground">
-                  ← Back to history
+                <Link to="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
+                  ← Back to library
                 </Link>
               )}
               {next ? (
