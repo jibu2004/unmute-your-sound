@@ -179,7 +179,7 @@ function Insights() {
 
           {/* Content */}
           <section className="anim-fade-up" key={active.key}>
-            {active.key === "processing" && <ProcessingPhase result={result} input={input} />}
+            {active.key === "processing" && <ProcessingPhase result={result} input={input} audio={data.audio} />}
             {active.key === "hook" && <HookPhase result={result} />}
             {active.key === "audience" && <AudiencePhase result={result} />}
             {active.key === "platforms" && <PlatformsPhase result={result} />}
