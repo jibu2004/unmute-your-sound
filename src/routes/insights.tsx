@@ -19,7 +19,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
-import type { FullAnalysis } from "@/server/analyze.functions";
+import type { FullAnalysis } from "@/lib/analyze.functions";
 
 type Stored = {
   input: { trackName: string; genre?: string; language?: string; mood?: string; intention?: string };
