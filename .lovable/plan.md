@@ -21,7 +21,7 @@ Note: the backend (Lovable Cloud) is not yet enabled on this project — enablin
 | storage_path | text | nullable until upload completes; never an empty string or placeholder |
 | original_filename | text | |
 | mime_type | text | |
-| file_size_bytes | bigint | |
+| file_size_bytes | bigint | CHECK (file_size_bytes IS NULL OR file_size_bytes >= 0) |
 | duration_seconds | numeric | |
 | status | text | default 'uploaded', CHECK against the valid status list |
 | created_at / updated_at | timestamptz | default now(); updated_at maintained by trigger |
