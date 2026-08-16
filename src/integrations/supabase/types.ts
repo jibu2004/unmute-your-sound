@@ -14,7 +14,122 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      analysis_jobs: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          current_stage: number
+          current_stage_name: string
+          error_message: string | null
+          id: string
+          progress: number
+          retry_count: number
+          started_at: string | null
+          status: string
+          track_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          current_stage?: number
+          current_stage_name?: string
+          error_message?: string | null
+          id?: string
+          progress?: number
+          retry_count?: number
+          started_at?: string | null
+          status?: string
+          track_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          current_stage?: number
+          current_stage_name?: string
+          error_message?: string | null
+          id?: string
+          progress?: number
+          retry_count?: number
+          started_at?: string | null
+          status?: string
+          track_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "analysis_jobs_track_id_fkey"
+            columns: ["track_id"]
+            isOneToOne: false
+            referencedRelation: "tracks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tracks: {
+        Row: {
+          artist_name: string | null
+          created_at: string
+          duration_seconds: number | null
+          file_size_bytes: number | null
+          genre: string | null
+          id: string
+          mime_type: string | null
+          original_filename: string | null
+          reference_tracks: string | null
+          release_goal: string | null
+          status: string
+          storage_path: string | null
+          target_audience: string | null
+          target_platforms: string[] | null
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          artist_name?: string | null
+          created_at?: string
+          duration_seconds?: number | null
+          file_size_bytes?: number | null
+          genre?: string | null
+          id?: string
+          mime_type?: string | null
+          original_filename?: string | null
+          reference_tracks?: string | null
+          release_goal?: string | null
+          status?: string
+          storage_path?: string | null
+          target_audience?: string | null
+          target_platforms?: string[] | null
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          artist_name?: string | null
+          created_at?: string
+          duration_seconds?: number | null
+          file_size_bytes?: number | null
+          genre?: string | null
+          id?: string
+          mime_type?: string | null
+          original_filename?: string | null
+          reference_tracks?: string | null
+          release_goal?: string | null
+          status?: string
+          storage_path?: string | null
+          target_audience?: string | null
+          target_platforms?: string[] | null
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
