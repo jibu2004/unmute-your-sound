@@ -18,7 +18,7 @@ Note: the backend (Lovable Cloud) is not yet enabled on this project — enablin
 | target_platforms | text[] | |
 | release_goal | text | |
 | reference_tracks | text | |
-| storage_path | text | not null |
+| storage_path | text | nullable until upload completes; never an empty string or placeholder |
 | original_filename | text | |
 | mime_type | text | |
 | file_size_bytes | bigint | |
