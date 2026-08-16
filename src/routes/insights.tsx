@@ -370,32 +370,42 @@ function ProcessingPhase({
 }
 
 /* ===================== PHASE 2 — HOOK ===================== */
-function HookPhase({ result }: { result: FullAnalysis }) {
+function HookPhase({
+  result,
+  trackId,
+  trackTitle,
+  durationSeconds,
+}: {
+  result: FullAnalysis;
+  trackId: string | null;
+  trackTitle: string;
+  durationSeconds: number | null;
+}) {
   const { hook } = result;
-  const total = 80;
-  const startBar = Math.floor((hook.startSec / 180) * total);
-  const endBar = Math.max(startBar + 4, Math.floor((hook.endSec / 180) * total));
-  const [playing, setPlaying] = useState(false);
-  const [pos, setPos] = useState(0);
-  const raf = useRef<number | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [loadingAudio, setLoadingAudio] = useState(Boolean(trackId));
 
   useEffect(() => {
-    if (!playing) return;
-    const start = performance.now();
-    const dur = (hook.endSec - hook.startSec) * 1000;
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - start) / dur);
-      setPos(p);
-      if (p < 1) raf.current = requestAnimationFrame(tick);
-      else setPlaying(false);
-    };
-    raf.current = requestAnimationFrame(tick);
+    if (!trackId) {
+      setLoadingAudio(false);
+      return;
+    }
+    let active = true;
+    setLoadingAudio(true);
+    (async () => {
+      try {
+        const signed = await getTrackAudioUrl({ data: { trackId } });
+        if (active) setAudioUrl(signed.url);
+      } catch {
+        if (active) setAudioUrl(null);
+      } finally {
+        if (active) setLoadingAudio(false);
+      }
+    })();
     return () => {
-      if (raf.current) cancelAnimationFrame(raf.current);
+      active = false;
     };
-  }, [playing, hook.endSec, hook.startSec]);
-
-  const playheadBar = startBar + Math.floor((endBar - startBar) * pos);
+  }, [trackId]);
 
   return (
     <div className="space-y-4">
@@ -414,38 +424,22 @@ function HookPhase({ result }: { result: FullAnalysis }) {
               {fmt(hook.startSec)} — {fmt(hook.endSec)} · highest emotional spike
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="rounded-full bg-highlight/15 px-3 py-1 font-mono text-sm text-highlight">
-              {Math.round(hook.hookScore)}% potential
-            </span>
-            <button
-              onClick={() => {
-                setPos(0);
-                setPlaying((p) => !p);
-              }}
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
-            >
-              {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-              {playing ? "Playing hook" : "Play hook"}
-            </button>
-          </div>
+          <span className="rounded-full bg-highlight/15 px-3 py-1 font-mono text-sm text-highlight">
+            {Math.round(hook.hookScore)}% potential
+          </span>
         </div>
 
-        <div className="relative mt-6 flex h-28 items-end gap-[3px]">
-          {Array.from({ length: total }).map((_, i) => {
-            const inHook = i >= startBar && i <= endBar;
-            const h = 20 + Math.abs(Math.sin(i / 2.2) + Math.cos(i / 6)) * 70;
-            const isHead = playing && i === playheadBar;
-            return (
-              <div
-                key={i}
-                className={`w-1 rounded-full transition-colors ${
-                  isHead ? "bg-primary" : inHook ? "bg-highlight" : "bg-muted-foreground/30"
-                }`}
-                style={{ height: `${Math.min(100, h)}%` }}
-              />
-            );
-          })}
+        <div className="mt-6">
+          <TrackScrubber
+            audioUrl={audioUrl}
+            loading={loadingAudio}
+            hookStart={hook.startSec}
+            hookEnd={hook.endSec}
+            fallbackDuration={durationSeconds || Math.max(hook.endSec + 20, 120)}
+            seedLabel={trackTitle + hook.hookLine}
+            compact
+            emptyMessage="No audio available for this track yet."
+          />
         </div>
 
         <div className="mt-5 rounded-xl border border-highlight/25 bg-highlight/5 p-4">
@@ -453,6 +447,7 @@ function HookPhase({ result }: { result: FullAnalysis }) {
           <p className="mt-1 text-base italic text-foreground/90">“{hook.hookLine}”</p>
         </div>
       </Card>
+
 
       <div className="grid gap-4 md:grid-cols-3">
         <Stat label="Hook score" value={`${Math.round(hook.hookScore)}`} unit="/100" tone="highlight" />
