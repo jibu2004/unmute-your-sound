@@ -22,7 +22,7 @@ function Landing() {
       <header className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
         <Logo />
         <Link
-          to="/signup"
+          to="/auth"
           className="text-sm text-muted-foreground hover:text-foreground"
         >
           Sign in
@@ -45,14 +45,14 @@ function Landing() {
           </p>
           <div className="mt-10 flex items-center justify-center gap-3">
             <Link
-              to="/signup"
+              to="/auth"
               className="group inline-flex items-center gap-2 rounded-md bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20 transition hover:bg-primary/90"
             >
               Get Started
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </Link>
             <Link
-              to="/home"
+              to="/dashboard"
               className="rounded-md border border-border px-6 py-3 text-sm text-foreground/80 hover:bg-accent"
             >
               Explore demo

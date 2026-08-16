@@ -4,6 +4,7 @@ import { Upload as UploadIcon, FileMusic, X, AlertCircle } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { saveAudioFile } from "@/lib/audio-store";
 import { supabase } from "@/integrations/supabase/client";
+import { runAnalysisJob } from "@/lib/analysis.functions";
 
 export const Route = createFileRoute("/_authenticated/upload")({
   head: () => ({
@@ -56,6 +57,8 @@ function UploadPage() {
   const [platforms, setPlatforms] = useState<string[]>([]);
   const [releaseGoal, setReleaseGoal] = useState("");
   const [references, setReferences] = useState("");
+  const [lyrics, setLyrics] = useState("");
+  const [intention, setIntention] = useState("");
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -109,6 +112,8 @@ function UploadPage() {
           target_platforms: platforms.length ? platforms : null,
           release_goal: releaseGoal.trim() || null,
           reference_tracks: references.trim() || null,
+          lyrics: lyrics.trim() || null,
+          artist_intention: intention.trim() || null,
           status: "uploaded",
         })
         .select("id")
@@ -162,6 +167,9 @@ function UploadPage() {
       } catch {
         /* local playback cache is best-effort */
       }
+
+      // Kick off the real AI pipeline; the analysis page streams live progress.
+      void runAnalysisJob({ data: { jobId: job.id } }).catch(() => undefined);
 
       navigate({ to: "/analysis/$jobId", params: { jobId: job.id } });
       return;
@@ -271,6 +279,32 @@ function UploadPage() {
               onChange={(e) => setReleaseGoal(e.target.value)}
               rows={3}
               placeholder="What do you want this release to achieve?"
+              className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="mb-1.5 block text-xs uppercase tracking-wider text-muted-foreground">
+              Lyrics / hook lines
+            </label>
+            <textarea
+              value={lyrics}
+              onChange={(e) => setLyrics(e.target.value)}
+              rows={6}
+              placeholder="Paste your lyrics so the analysis can quote them verbatim (optional — the AI still listens to the audio)"
+              className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="mb-1.5 block text-xs uppercase tracking-wider text-muted-foreground">
+              Artist intention
+            </label>
+            <textarea
+              value={intention}
+              onChange={(e) => setIntention(e.target.value)}
+              rows={2}
+              placeholder="What should this track make people feel or do?"
               className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
             />
           </div>

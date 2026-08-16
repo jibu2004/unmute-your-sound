@@ -70,14 +70,70 @@ export type Database = {
           },
         ]
       }
+      analysis_results: {
+        Row: {
+          audio: Json | null
+          audio_analyzed: boolean
+          created_at: string
+          id: string
+          job_id: string
+          model: string | null
+          result: Json
+          track_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          audio?: Json | null
+          audio_analyzed?: boolean
+          created_at?: string
+          id?: string
+          job_id: string
+          model?: string | null
+          result: Json
+          track_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          audio?: Json | null
+          audio_analyzed?: boolean
+          created_at?: string
+          id?: string
+          job_id?: string
+          model?: string | null
+          result?: Json
+          track_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "analysis_results_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: true
+            referencedRelation: "analysis_jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "analysis_results_track_id_fkey"
+            columns: ["track_id"]
+            isOneToOne: false
+            referencedRelation: "tracks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tracks: {
         Row: {
+          artist_intention: string | null
           artist_name: string | null
           created_at: string
           duration_seconds: number | null
           file_size_bytes: number | null
           genre: string | null
           id: string
+          lyrics: string | null
           mime_type: string | null
           original_filename: string | null
           reference_tracks: string | null
@@ -91,12 +147,14 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          artist_intention?: string | null
           artist_name?: string | null
           created_at?: string
           duration_seconds?: number | null
           file_size_bytes?: number | null
           genre?: string | null
           id?: string
+          lyrics?: string | null
           mime_type?: string | null
           original_filename?: string | null
           reference_tracks?: string | null
@@ -110,12 +168,14 @@ export type Database = {
           user_id: string
         }
         Update: {
+          artist_intention?: string | null
           artist_name?: string | null
           created_at?: string
           duration_seconds?: number | null
           file_size_bytes?: number | null
           genre?: string | null
           id?: string
+          lyrics?: string | null
           mime_type?: string | null
           original_filename?: string | null
           reference_tracks?: string | null

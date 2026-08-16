@@ -126,12 +126,20 @@ function DashboardPage() {
                       {!row.storage_path && " · audio missing"}
                     </div>
                   </div>
+                  {job?.status === "completed" && (
+                    <button
+                      onClick={() => navigate({ to: "/insights", search: { phase: "processing", job: job.id } })}
+                      className="rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs text-primary transition hover:bg-primary/20"
+                    >
+                      Insights
+                    </button>
+                  )}
                   {job && (
                     <button
                       onClick={() => navigate({ to: "/analysis/$jobId", params: { jobId: job.id } })}
                       className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground transition hover:text-foreground"
                     >
-                      {job.status === "completed" ? "View analysis" : `${job.status} · ${job.progress}%`}
+                      {job.status === "completed" ? "Report" : `${job.status} · ${job.progress}%`}
                     </button>
                   )}
                   <button

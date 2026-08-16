@@ -2,10 +2,14 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Play, Pause, RotateCcw, Sparkles, ArrowLeft, ArrowRight, Zap, Volume2, VolumeX, AlertCircle } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
-import type { FullAnalysis, HookAnalysis } from "@/lib/analyze.functions";
+import type { FullAnalysis, HookAnalysis } from "@/lib/analysis-types";
 import { getAudioUrl, getAudioMeta } from "@/lib/audio-store";
+import { getAnalysisResult, getLatestAnalysis, getTrackAudioUrl } from "@/lib/analysis.functions";
 
 export const Route = createFileRoute("/hook")({
+  validateSearch: (s: Record<string, unknown>): { job?: string } => ({
+    job: typeof s.job === "string" ? s.job : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Hook analysis — UNMUTE" },
@@ -39,27 +43,34 @@ function HookPage() {
   const [audioError, setAudioError] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  // Load analysis from sessionStorage
+  // Load the stored AI analysis and a signed URL for the uploaded audio.
+  const search = Route.useSearch();
   useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem("unmute:analysis");
-      if (raw) {
-        const parsed = JSON.parse(raw) as { input?: { trackName?: string }; result?: FullAnalysis };
-        if (parsed.result) {
-          setAnalysis(parsed.result);
-          if (parsed.input?.trackName) setTrackName(parsed.input.trackName);
-          const est = Math.max(parsed.result.hook.endSec + 20, 120);
-          setDuration(Math.min(est, 240));
-        }
+    let active = true;
+    (async () => {
+      try {
+        const jobId = search.job ?? (await getLatestAnalysis())?.jobId;
+        if (!jobId) throw new Error("no analysis");
+        const stored = await getAnalysisResult({ data: { jobId } });
+        if (!active) return;
+        setAnalysis(stored.result);
+        setTrackName(stored.trackTitle);
+        if (stored.durationSeconds) setDuration(stored.durationSeconds);
+        else setDuration(Math.min(Math.max(stored.result.hook.endSec + 20, 120), 240));
+        const signed = await getTrackAudioUrl({ data: { trackId: stored.trackId } });
+        if (active && signed.url) setAudioUrl(signed.url);
+      } catch {
+        if (!active) return;
+        const local = getAudioUrl();
+        if (local) setAudioUrl(local);
+        const meta = getAudioMeta();
+        if (meta) setTrackName(meta.name.replace(/\.[^.]+$/, ""));
       }
-    } catch {
-      /* ignore */
-    }
-    setAudioUrl(getAudioUrl());
-    const meta = getAudioMeta();
-    if (meta && !trackName) setTrackName(meta.name.replace(/\.[^.]+$/, ""));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [search.job]);
 
   const hook = analysis?.hook ?? FALLBACK_HOOK;
 

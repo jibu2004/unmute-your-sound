@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Logo } from "./Logo";
-import { History, Home, LayoutGrid, LogIn, LogOut, Upload, Zap } from "lucide-react";
+import { LayoutGrid, LogIn, LogOut, Upload, Zap } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
 export function AppHeader() {
@@ -18,11 +18,9 @@ export function AppHeader() {
   }, []);
 
   const items = [
-    { to: "/home", label: "Home", icon: Home },
     { to: "/dashboard", label: "Library", icon: LayoutGrid },
     { to: "/upload", label: "Upload", icon: Upload },
     { to: "/hook", label: "Hook", icon: Zap },
-    { to: "/history", label: "History", icon: History },
   ] as const;
 
   async function signOut() {

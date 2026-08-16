@@ -4,6 +4,7 @@ import { Loader2, CheckCircle2, AlertCircle, RotateCcw } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { supabase } from "@/integrations/supabase/client";
 import { retryAnalysisJob } from "@/lib/tracks.functions";
+import { runAnalysisJob } from "@/lib/analysis.functions";
 
 export const Route = createFileRoute("/_authenticated/analysis/$jobId")({
   head: () => ({
@@ -59,6 +60,13 @@ function AnalysisPage() {
     void load();
   }, [load]);
 
+  // Polling fallback so progress advances even if realtime drops.
+  useEffect(() => {
+    if (job?.status === "completed" || job?.status === "failed") return;
+    const t = setInterval(() => void load(), 2500);
+    return () => clearInterval(t);
+  }, [job?.status, load]);
+
   useEffect(() => {
     const channel = supabase
       .channel(`analysis_job_${jobId}`)
@@ -78,6 +86,8 @@ function AnalysisPage() {
     setError(null);
     try {
       await retryAnalysisJob({ data: { jobId } });
+      await load();
+      await runAnalysisJob({ data: { jobId } });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Retry failed.");
@@ -167,6 +177,7 @@ function AnalysisPage() {
           {done && (
             <Link
               to="/insights"
+              search={{ phase: "processing", job: jobId }}
               className="rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
             >
               View insights

@@ -19,11 +19,14 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
-import type { FullAnalysis } from "@/lib/analyze.functions";
+import type { FullAnalysis } from "@/lib/analysis-types";
+import type { AudioMetrics } from "@/lib/analysis.server";
+import { getAnalysisResult, getLatestAnalysis } from "@/lib/analysis.functions";
 
 type Stored = {
   input: { trackName: string; genre?: string; language?: string; mood?: string; intention?: string };
   result: FullAnalysis;
+  audio?: AudioMetrics | null;
 };
 
 const PHASES = [
@@ -37,13 +40,16 @@ const PHASES = [
 
 type PhaseKey = (typeof PHASES)[number]["key"];
 
-type Search = { phase?: PhaseKey };
+type Search = { phase?: PhaseKey; job?: string };
 
 export const Route = createFileRoute("/insights")({
   validateSearch: (s: Record<string, unknown>): Search => {
     const v = s.phase;
     const valid = PHASES.some((p) => p.key === v);
-    return { phase: valid ? (v as PhaseKey) : "processing" };
+    return {
+      phase: valid ? (v as PhaseKey) : "processing",
+      job: typeof s.job === "string" ? s.job : undefined,
+    };
   },
   head: () => ({
     meta: [
@@ -64,20 +70,32 @@ function Insights() {
   const active = PHASES[activeIdx === -1 ? 0 : activeIdx];
 
   useEffect(() => {
-    const raw = sessionStorage.getItem("unmute:analysis");
-    if (!raw) {
-      setMissing(true);
-      return;
-    }
-    try {
-      setData(JSON.parse(raw));
-    } catch {
-      setMissing(true);
-    }
-  }, []);
+    let active = true;
+    (async () => {
+      try {
+        const jobId = search.job ?? (await getLatestAnalysis())?.jobId;
+        if (!jobId) {
+          if (active) setMissing(true);
+          return;
+        }
+        const stored = await getAnalysisResult({ data: { jobId } });
+        if (!active) return;
+        setData({
+          input: { trackName: stored.trackTitle, genre: stored.genre ?? undefined },
+          result: stored.result,
+          audio: stored.audio,
+        });
+      } catch {
+        if (active) setMissing(true);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [search.job]);
 
   function go(key: PhaseKey) {
-    navigate({ to: "/insights", search: { phase: key } });
+    navigate({ to: "/insights", search: { phase: key, job: search.job } });
   }
 
   if (missing) {
@@ -161,7 +179,7 @@ function Insights() {
 
           {/* Content */}
           <section className="anim-fade-up" key={active.key}>
-            {active.key === "processing" && <ProcessingPhase result={result} input={input} />}
+            {active.key === "processing" && <ProcessingPhase result={result} input={input} audio={data.audio} />}
             {active.key === "hook" && <HookPhase result={result} />}
             {active.key === "audience" && <AudiencePhase result={result} />}
             {active.key === "platforms" && <PlatformsPhase result={result} />}
@@ -177,8 +195,8 @@ function Insights() {
                   <ArrowLeft className="h-4 w-4" /> {prev.label}
                 </button>
               ) : (
-                <Link to="/history" className="text-sm text-muted-foreground hover:text-foreground">
-                  ← Back to history
+                <Link to="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
+                  ← Back to library
                 </Link>
               )}
               {next ? (
@@ -207,7 +225,15 @@ function Insights() {
 }
 
 /* ===================== PHASE 1 ===================== */
-function ProcessingPhase({ result, input }: { result: FullAnalysis; input: Stored["input"] }) {
+function ProcessingPhase({
+  result,
+  input,
+  audio,
+}: {
+  result: FullAnalysis;
+  input: Stored["input"];
+  audio?: AudioMetrics | null;
+}) {
   const { phase1 } = result;
   return (
     <div className="space-y-4">
@@ -217,6 +243,51 @@ function ProcessingPhase({ result, input }: { result: FullAnalysis; input: Store
         title="Creative & Lyrical Breakdown"
         subtitle="What your track is saying — grounded in your lyrics and intention."
       />
+
+      {audio && (
+        <div className="grid gap-4 md:grid-cols-4">
+          <Card>
+            <Label>Tempo</Label>
+            <Body>{Math.round(audio.bpm)} BPM</Body>
+          </Card>
+          <Card>
+            <Label>Key</Label>
+            <Body>{audio.musicalKey}</Body>
+          </Card>
+          <Card>
+            <Label>Energy</Label>
+            <Body>{Math.round(audio.energy)} / 100</Body>
+          </Card>
+          <Card>
+            <Label>Loudness</Label>
+            <Body>{audio.loudnessImpression}</Body>
+          </Card>
+          <div className="md:col-span-4">
+            <Card>
+              <Label>Heard in the recording</Label>
+              <Body muted>{audio.productionNotes}</Body>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {audio.instrumentation.map((i) => (
+                  <span key={i} className="rounded-full bg-insight/15 px-3 py-1 text-xs text-insight">
+                    {i}
+                  </span>
+                ))}
+              </div>
+              <div className="mt-4 space-y-1.5">
+                {audio.sections.map((sec, i) => (
+                  <div key={i} className="flex items-baseline gap-3 text-sm">
+                    <span className="w-28 shrink-0 font-medium">{sec.label}</span>
+                    <span className="tabular-nums text-xs text-muted-foreground">
+                      {Math.round(sec.startSec)}s–{Math.round(sec.endSec)}s
+                    </span>
+                    <span className="text-muted-foreground">{sec.note}</span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
