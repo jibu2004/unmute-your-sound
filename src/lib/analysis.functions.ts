@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { FullAnalysis } from "./analyze.functions";
 import type { AudioMetrics } from "./analysis.server";
+import type { Json } from "@/integrations/supabase/types";
 
 const MAX_AI_AUDIO_BYTES = 20 * 1024 * 1024;
 
@@ -113,8 +114,8 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
           job_id: job.id,
           track_id: track.id,
           user_id: userId,
-          result: result as unknown as Record<string, unknown>,
-          audio: (audio ?? null) as unknown as Record<string, unknown> | null,
+          result: result as unknown as Json,
+          audio: (audio ?? null) as unknown as Json,
           model: "google/gemini-3-flash-preview",
           audio_analyzed: Boolean(audio),
         },
