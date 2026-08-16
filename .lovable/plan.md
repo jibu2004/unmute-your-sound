@@ -33,11 +33,11 @@ Note: the backend (Lovable Cloud) is not yet enabled on this project — enablin
 | track_id | uuid | not null, references tracks on delete cascade |
 | user_id | uuid | not null, references auth.users on delete cascade |
 | status | text | default 'queued', CHECK against valid list |
-| progress | integer | default 0 (0–100) |
-| current_stage | integer | default 1 |
+| progress | integer | default 0, CHECK (progress BETWEEN 0 AND 100) |
+| current_stage | integer | default 1, CHECK (current_stage BETWEEN 1 AND 6) |
 | current_stage_name | text | default 'Intake' |
 | error_message | text | |
-| retry_count | integer | default 0 |
+| retry_count | integer | default 0, CHECK (retry_count >= 0) |
 | created_at / started_at / completed_at / updated_at | timestamptz | |
 
 Valid status values (shared CHECK): `uploaded, queued, preprocessing, listening, analyzing_hook, matching_audience, scoring_platforms, building_strategy, completed, failed`.
