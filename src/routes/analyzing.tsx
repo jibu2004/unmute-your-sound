@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, AlertCircle, Sparkles } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
-import { analyzeTrack } from "@/server/analyze.functions";
+import { analyzeTrack } from "@/lib/analyze.functions";
 
 type Search = { name?: string };
 
