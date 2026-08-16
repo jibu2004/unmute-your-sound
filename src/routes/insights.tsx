@@ -21,12 +21,15 @@ import {
 import { AppHeader } from "@/components/AppHeader";
 import type { FullAnalysis } from "@/lib/analysis-types";
 import type { AudioMetrics } from "@/lib/analysis.server";
-import { getAnalysisResult, getLatestAnalysis } from "@/lib/analysis.functions";
+import { getAnalysisResult, getLatestAnalysis, getTrackAudioUrl } from "@/lib/analysis.functions";
+import { TrackScrubber } from "@/components/TrackScrubber";
 
 type Stored = {
   input: { trackName: string; genre?: string; language?: string; mood?: string; intention?: string };
   result: FullAnalysis;
   audio?: AudioMetrics | null;
+  trackId: string | null;
+  durationSeconds: number | null;
 };
 
 const PHASES = [
@@ -84,6 +87,8 @@ function Insights() {
           input: { trackName: stored.trackTitle, genre: stored.genre ?? undefined },
           result: stored.result,
           audio: stored.audio,
+          trackId: stored.trackId,
+          durationSeconds: stored.durationSeconds ?? null,
         });
       } catch {
         if (active) setMissing(true);
@@ -180,7 +185,14 @@ function Insights() {
           {/* Content */}
           <section className="anim-fade-up" key={active.key}>
             {active.key === "processing" && <ProcessingPhase result={result} input={input} audio={data.audio} />}
-            {active.key === "hook" && <HookPhase result={result} />}
+            {active.key === "hook" && (
+              <HookPhase
+                result={result}
+                trackId={data.trackId}
+                trackTitle={input.trackName}
+                durationSeconds={data.durationSeconds}
+              />
+            )}
             {active.key === "audience" && <AudiencePhase result={result} />}
             {active.key === "platforms" && <PlatformsPhase result={result} />}
             {active.key === "improvements" && <ImprovementsPhase result={result} />}
