@@ -1,5 +1,5 @@
 // Server-only AI analysis engine. Never import this from a component.
-import type { FullAnalysis } from "./analyze.functions";
+import type { FullAnalysis } from "./analysis-types";
 
 export type AudioMetrics = {
   bpm: number;

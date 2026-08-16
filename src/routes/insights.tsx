@@ -19,7 +19,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
-import type { FullAnalysis } from "@/lib/analyze.functions";
+import type { FullAnalysis } from "@/lib/analysis-types";
 import type { AudioMetrics } from "@/lib/analysis.server";
 import { getAnalysisResult, getLatestAnalysis } from "@/lib/analysis.functions";
 

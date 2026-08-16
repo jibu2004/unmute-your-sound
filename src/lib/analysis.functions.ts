@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { FullAnalysis } from "./analyze.functions";
+import type { FullAnalysis } from "./analysis-types";
 import type { AudioMetrics } from "./analysis.server";
 import type { Json } from "@/integrations/supabase/types";
 

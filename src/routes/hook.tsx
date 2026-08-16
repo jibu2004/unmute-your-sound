@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Play, Pause, RotateCcw, Sparkles, ArrowLeft, ArrowRight, Zap, Volume2, VolumeX, AlertCircle } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
-import type { FullAnalysis, HookAnalysis } from "@/lib/analyze.functions";
+import type { FullAnalysis, HookAnalysis } from "@/lib/analysis-types";
 import { getAudioUrl, getAudioMeta } from "@/lib/audio-store";
 import { getAnalysisResult, getLatestAnalysis, getTrackAudioUrl } from "@/lib/analysis.functions";
 

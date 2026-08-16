@@ -13,10 +13,7 @@ import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as IntroRouteImport } from './routes/intro'
 import { Route as InsightsRouteImport } from './routes/insights'
 import { Route as HookRouteImport } from './routes/hook'
-import { Route as HomeRouteImport } from './routes/home'
-import { Route as HistoryRouteImport } from './routes/history'
 import { Route as AuthRouteImport } from './routes/auth'
-import { Route as AnalyzingRouteImport } from './routes/analyzing'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedUploadRouteImport } from './routes/_authenticated/upload'
@@ -43,24 +40,9 @@ const HookRoute = HookRouteImport.update({
   path: '/hook',
   getParentRoute: () => rootRouteImport,
 } as any)
-const HomeRoute = HomeRouteImport.update({
-  id: '/home',
-  path: '/home',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const HistoryRoute = HistoryRouteImport.update({
-  id: '/history',
-  path: '/history',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AnalyzingRoute = AnalyzingRouteImport.update({
-  id: '/analyzing',
-  path: '/analyzing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
@@ -91,10 +73,7 @@ const AuthenticatedAnalysisJobIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/analyzing': typeof AnalyzingRoute
   '/auth': typeof AuthRoute
-  '/history': typeof HistoryRoute
-  '/home': typeof HomeRoute
   '/hook': typeof HookRoute
   '/insights': typeof InsightsRoute
   '/intro': typeof IntroRoute
@@ -105,10 +84,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/analyzing': typeof AnalyzingRoute
   '/auth': typeof AuthRoute
-  '/history': typeof HistoryRoute
-  '/home': typeof HomeRoute
   '/hook': typeof HookRoute
   '/insights': typeof InsightsRoute
   '/intro': typeof IntroRoute
@@ -121,10 +97,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
-  '/analyzing': typeof AnalyzingRoute
   '/auth': typeof AuthRoute
-  '/history': typeof HistoryRoute
-  '/home': typeof HomeRoute
   '/hook': typeof HookRoute
   '/insights': typeof InsightsRoute
   '/intro': typeof IntroRoute
@@ -137,10 +110,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/analyzing'
     | '/auth'
-    | '/history'
-    | '/home'
     | '/hook'
     | '/insights'
     | '/intro'
@@ -151,10 +121,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/analyzing'
     | '/auth'
-    | '/history'
-    | '/home'
     | '/hook'
     | '/insights'
     | '/intro'
@@ -166,10 +133,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_authenticated'
-    | '/analyzing'
     | '/auth'
-    | '/history'
-    | '/home'
     | '/hook'
     | '/insights'
     | '/intro'
@@ -182,10 +146,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
-  AnalyzingRoute: typeof AnalyzingRoute
   AuthRoute: typeof AuthRoute
-  HistoryRoute: typeof HistoryRoute
-  HomeRoute: typeof HomeRoute
   HookRoute: typeof HookRoute
   InsightsRoute: typeof InsightsRoute
   IntroRoute: typeof IntroRoute
@@ -222,32 +183,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HookRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/home': {
-      id: '/home'
-      path: '/home'
-      fullPath: '/home'
-      preLoaderRoute: typeof HomeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/history': {
-      id: '/history'
-      path: '/history'
-      fullPath: '/history'
-      preLoaderRoute: typeof HistoryRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/auth': {
       id: '/auth'
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/analyzing': {
-      id: '/analyzing'
-      path: '/analyzing'
-      fullPath: '/analyzing'
-      preLoaderRoute: typeof AnalyzingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated': {
@@ -306,10 +246,7 @@ const AuthenticatedRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
-  AnalyzingRoute: AnalyzingRoute,
   AuthRoute: AuthRoute,
-  HistoryRoute: HistoryRoute,
-  HomeRoute: HomeRoute,
   HookRoute: HookRoute,
   InsightsRoute: InsightsRoute,
   IntroRoute: IntroRoute,
