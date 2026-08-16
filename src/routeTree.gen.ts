@@ -18,6 +18,7 @@ import { Route as InsightsRouteImport } from './routes/insights'
 import { Route as HookRouteImport } from './routes/hook'
 import { Route as HomeRouteImport } from './routes/home'
 import { Route as HistoryRouteImport } from './routes/history'
+import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AnalyzingRouteImport } from './routes/analyzing'
 import { Route as IndexRouteImport } from './routes/index'
 
@@ -66,6 +67,11 @@ const HistoryRoute = HistoryRouteImport.update({
   path: '/history',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AnalyzingRoute = AnalyzingRouteImport.update({
   id: '/analyzing',
   path: '/analyzing',
@@ -80,6 +86,7 @@ const IndexRoute = IndexRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/analyzing': typeof AnalyzingRoute
+  '/auth': typeof AuthRoute
   '/history': typeof HistoryRoute
   '/home': typeof HomeRoute
   '/hook': typeof HookRoute
@@ -93,6 +100,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/analyzing': typeof AnalyzingRoute
+  '/auth': typeof AuthRoute
   '/history': typeof HistoryRoute
   '/home': typeof HomeRoute
   '/hook': typeof HookRoute
@@ -107,6 +115,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/analyzing': typeof AnalyzingRoute
+  '/auth': typeof AuthRoute
   '/history': typeof HistoryRoute
   '/home': typeof HomeRoute
   '/hook': typeof HookRoute
@@ -122,6 +131,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/analyzing'
+    | '/auth'
     | '/history'
     | '/home'
     | '/hook'
@@ -135,6 +145,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/analyzing'
+    | '/auth'
     | '/history'
     | '/home'
     | '/hook'
@@ -148,6 +159,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/analyzing'
+    | '/auth'
     | '/history'
     | '/home'
     | '/hook'
@@ -162,6 +174,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AnalyzingRoute: typeof AnalyzingRoute
+  AuthRoute: typeof AuthRoute
   HistoryRoute: typeof HistoryRoute
   HomeRoute: typeof HomeRoute
   HookRoute: typeof HookRoute
@@ -238,6 +251,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/analyzing': {
       id: '/analyzing'
       path: '/analyzing'
@@ -258,6 +278,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AnalyzingRoute: AnalyzingRoute,
+  AuthRoute: AuthRoute,
   HistoryRoute: HistoryRoute,
   HomeRoute: HomeRoute,
   HookRoute: HookRoute,
