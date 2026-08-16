@@ -73,8 +73,18 @@ New `/upload` page under the gate (the existing demo `/upload` route is replaced
 - Fields: title (required), artist name, genre, target audience, target platforms (multi-select chips), release goal, reference artists/tracks.
 - Required consent checkbox: user owns or has permission to analyze the recording.
 - Submit disabled until file + title + consent are present.
-- Flow: insert `tracks` row (status `uploaded`) → upload file to `tracks/{user_id}/{track_id}/original.{ext}` with progress → patch `storage_path` and file metadata → insert `analysis_jobs` row (`queued`, stage 1 Intake) → navigate to `/analysis/{job_id}`.
-- On upload failure the partially created track row is deleted so nothing dangles.
+Flow (each step rolls back everything created before it):
+
+1. Insert `tracks` row with `storage_path = NULL`, status `uploaded`.
+2. Upload the file to bucket `tracks`, key `{user_id}/{track_id}/original.{ext}`.
+   - On failure: delete the track row, show the error, stay on the page.
+3. Update the track with `storage_path`, `original_filename`, `mime_type`, `file_size_bytes`, `duration_seconds`.
+   - On failure: remove the uploaded storage object, then delete the track row.
+4. Insert the `analysis_jobs` row (`queued`, stage 1 Intake).
+   - On failure: remove the uploaded storage object, then delete the track row.
+5. Navigate to `/analysis/{job_id}`.
+
+No abandoned files or half-written records remain after any failure. A track is treated as ready only when `storage_path` is non-null; rows with a null path are never listed as playable or analyzable, and no placeholder/empty-string path is ever written.
 
 ## 5. Analysis progress page
 
