@@ -92,12 +92,15 @@ No abandoned files or half-written records remain after any failure. A track is 
 
 - Six stages: 01 Intake, 02 Listening, 03 Hook analysis, 04 Audience match, 05 Platform fit, 06 Growth & strategy — rendered as a vertical stepper matching the current visual language.
 - Initial fetch of the job + track, then a realtime subscription on that job row for live status/progress.
-- Distinct states: queued, processing (active stage animation), completed, failed (error message + Retry that resets status to `queued`, increments `retry_count`).
+- Distinct states: queued, processing (active stage animation), completed, failed.
+- **Retry** calls an authenticated server handler that verifies the job belongs to the caller, then resets status to `queued`, progress to 0, stage to 1, clears `error_message`, and increments `retry_count`. The browser never writes progress, stage, or completion state directly — those columns are only advanced server-side.
 - No fabricated analysis output — only real job state. No AI call is wired yet.
 
 ## 6. Dashboard
 
-`/dashboard` lists the user's tracks (title, upload date, job status badge, progress bar) with a Continue button to the analysis page and a Delete button behind a confirmation dialog that removes the storage object, job and track row.
+`/dashboard` lists the user's tracks (title, upload date, job status badge, progress bar) with a Continue button to the analysis page and a Delete button behind a confirmation dialog.
+
+**Delete** goes through an authenticated server handler that verifies ownership, removes the private storage object, then deletes the track row — the analysis job disappears via `ON DELETE CASCADE`. The client only calls this handler; it never deletes storage objects or rows itself.
 
 ## Technical notes
 
