@@ -1,3 +1,3 @@
-- [ ] Confirm a session before routing after Google or email sign-in, including link returns.
-- [ ] Send first-time listeners through onboarding and conceptual model; returning listeners to the library.
-- [ ] Verify the authenticated navigation and check for errors.
+- [x] Confirm a session before routing after Google or email sign-in, including link returns.
+- [x] Send first-time listeners through onboarding and conceptual model; returning listeners to the library.
+- [x] Verify authenticated navigation on desktop and mobile and check for errors.
