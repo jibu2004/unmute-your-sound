@@ -195,7 +195,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
            </div>
            <div className="relative mt-3 h-24 overflow-hidden border border-surface-border bg-surface-base md:h-28">
              {waveform.length > 0 && <svg className="pointer-events-none absolute inset-0 h-full w-full text-text-muted-steel/35" viewBox="0 0 900 100" preserveAspectRatio="none" aria-label="Waveform sampled from the uploaded audio" role="img">
-               {waveform.map((peak, i) => <rect key={i} x={i * 5 + 1} y={50 - Math.max(2, peak * 42)} width="2.5" height={Math.max(4, peak * 84)} fill={i / waveform.length <= time / timelineEnd ? "var(--accent-cyan)" : "currentColor"} />)}
+               {waveform.map((peak, i) => <rect key={i} x={i * 5 + 1} y={50 - Math.max(2, peak * 42)} width="2.5" height={Math.max(4, peak * 84)} fill={i / waveform.length <= time / timelineEnd ? "var(--studio-cyan)" : "currentColor"} />)}
              </svg>}
             {sections.map((s, i) => (
                <Button key={`${s.startSec}-${i}`} type="button" variant="ghost" title={`${s.label} · ${formatTime(s.startSec)}–${formatTime(s.endSec)}`} aria-label={`Play ${s.label} from ${formatTime(s.startSec)} to ${formatTime(s.endSec)}`} aria-pressed={activeIndex === i} onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)} onFocus={() => setHovered(i)} onBlur={() => setHovered(null)} onClick={() => selectSection(i)}
