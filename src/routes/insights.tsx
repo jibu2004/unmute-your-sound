@@ -142,16 +142,12 @@ function Insights() {
                 const isDone = i < activeIdx;
                 return (
                   <li key={p.key}>
-                    <button
+                    <Button type="button" variant="ghost"
                       onClick={() => go(p.key)}
-                      className={`group flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm transition ${active.key === "processing" ? "rounded-sm" : "rounded-xl"} ${
-                        isActive
-                          ? active.key === "processing" ? "bg-studio-cyan/10 text-studio-white" : "bg-primary/10 text-foreground"
-                          : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                      }`}
+                       className={`group h-auto w-full justify-start gap-3 rounded-sm px-3 py-2.5 text-left text-sm ${isActive ? "bg-accent-cyan/10 text-text-lcd" : "text-text-muted-steel hover:bg-surface-border hover:text-text-lcd"}`}
                     >
                       <span
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-sm ring-1 ${isActive ? "bg-accent-cyan/10 ring-accent-cyan/30 text-accent-cyan" : isDone ? "bg-accent-cyan/10 ring-accent-cyan/20 text-accent-cyan" : "bg-surface-border ring-surface-border text-text-muted-steel"}`}}
+                         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-sm ring-1 ${isActive ? "bg-accent-cyan/10 ring-accent-cyan/30 text-accent-cyan" : isDone ? "bg-accent-cyan/10 ring-accent-cyan/20 text-accent-cyan" : "bg-surface-border ring-surface-border text-text-muted-steel"}`}
                       >
                         {isDone ? <CheckCircle2 className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
                       </span>
@@ -161,7 +157,7 @@ function Insights() {
                         </div>
                         <div className={isActive ? "font-medium text-text-lcd" : ""}>{p.label}</div>
                       </div>
-                    </button>
+                    </Button>
                   </li>
                 );
               })}
@@ -191,25 +187,25 @@ function Insights() {
 
             <div className="mt-10 flex items-center justify-between">
               {prev ? (
-                <button
+                 <Button variant="outline"
                   onClick={() => go(prev.key)}
-                  className="inline-flex items-center gap-2 rounded-md border border-border px-4 py-2 text-sm text-foreground/80 hover:bg-accent"
+                   className="border-surface-border text-text-lcd"
                 >
                   <ArrowLeft className="h-4 w-4" /> {prev.label}
-                </button>
+                 </Button>
               ) : (
                 <Link to="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
                   ← Back to library
                 </Link>
               )}
               {next ? (
-                <button
+                 <Button
                   onClick={() => go(next.key)}
-                   className={`group inline-flex items-center gap-2 rounded-md px-5 py-2.5 text-sm font-semibold ${active.key === "processing" ? "bg-studio-cyan text-studio-canvas hover:bg-studio-cyan/80" : "bg-primary text-primary-foreground hover:bg-primary/90"}`}
+                   className="bg-accent-cyan text-surface-base hover:bg-accent-cyan/80"
                 >
                   {next.label}
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                </button>
+                 </Button>
               ) : (
                 <Link
                   to="/upload"
