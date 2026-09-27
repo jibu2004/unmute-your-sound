@@ -1,3 +1,4 @@
 - Keep sign-in completion on a public callback until the browser session is validated, because protected routes must not race session hydration.
 - Store conceptual-model completion in authenticated user metadata, because first-login progress must survive browser and device changes.
 - Generate the first report from uploaded audio before asking for artist context, and refine the existing report after authenticated feedback rather than re-uploading audio.
+- Keep Phase 1's arrangement interaction bound to the signed audio and existing inferred section timestamps; unavailable DSP metrics stay blank to avoid presenting AI estimates as measurements.
