@@ -447,7 +447,7 @@ function SceneHook({ active }: { active: boolean }) {
         })}
         {/* playhead */}
         <span
-          className="absolute top-0 h-full w-[2px] bg-foreground/90"
+          className="absolute top-0 h-full w-[2px] bg-accent-cyan"
           style={{ left: `${head * 100}%`, transition: "left 0.04s linear" }}
         />
         {/* hook range overlay */}

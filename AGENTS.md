@@ -4,3 +4,5 @@
 - Keep Phase 1's arrangement interaction bound to the signed audio and existing inferred section timestamps; unavailable DSP metrics stay blank to avoid presenting AI estimates as measurements.
 - Derive Phase 1 waveform samples in the browser from the signed recording and treat the visualization as playback texture, not as independently measured loudness or transient detection.
 - Keep studio semantic colors in global CSS and share diagnostic framing, status readouts, finding reveals, and timestamp-driven waveform timelines through UI components so later phases retain Phase 1's visual language.
+
+- Map legacy semantic color roles to Studio Hardware tokens in global CSS and use cyan for action/playback, amber for hook/attention, steel for AI readouts, red only for actual critical errors; this keeps every screen aligned without changing Phase 1 framing.

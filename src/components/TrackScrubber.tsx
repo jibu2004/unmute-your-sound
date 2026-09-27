@@ -285,15 +285,11 @@ export function TrackScrubber({
           })}
         </div>
         <div className="pointer-events-none absolute inset-y-0" style={{ left: `${pct(head)}%` }}>
-          <span className="absolute inset-y-0 w-[2px] bg-foreground/90" />
-          <span className="absolute -top-1 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full bg-foreground shadow-[0_0_0_4px_oklch(1_0_0_/_0.08)]" />
+          <span className="absolute inset-y-0 w-[2px] bg-accent-cyan" />
+          <span className="absolute -top-1 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full bg-accent-cyan ring-4 ring-accent-cyan/10" />
           {insideHook && playing && (
             <span
-              className="absolute left-1/2 top-1/2 h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full"
-              style={{
-                background: "radial-gradient(circle, color-mix(in srgb, var(--studio-amber) 35%, transparent), transparent 70%)",
-                animation: "scrub-pulse 1.2s ease-out infinite",
-              }}
+              className="absolute left-1/2 top-1/2 h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent-cyan/10"
             />
           )}
         </div>
@@ -305,8 +301,7 @@ export function TrackScrubber({
           onClick={() => void togglePlay()}
           disabled={disabled}
           aria-label={playing ? "Pause" : "Play"}
-          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-background transition disabled:opacity-40"
-          style={{ background: "var(--studio-amber)" }}
+          className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-accent-cyan text-primary-foreground transition hover:bg-accent-cyan/80 disabled:opacity-40"
         >
           {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 translate-x-[1px]" />}
         </button>

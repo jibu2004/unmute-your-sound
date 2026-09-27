@@ -9,3 +9,4 @@
 - [x] Prepare Phase 2 Hook Analysis direction using the same studio HUD language; do not build Phase 2 yet.
 - [x] Extract Phase 1 studio tokens and reusable diagnostic, finding, and status components; verify layout and interactions.
 - [x] Finish Studio Hardware extraction with alert token and shared waveform timeline; verify Phase 1 appearance and playback without redesigning Phase 2.
+- [x] Roll Studio Hardware colors through all screens and playback visuals while retaining Phase 1 layout.
