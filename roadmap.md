@@ -1,3 +1,6 @@
 - [x] Confirm a session before routing after Google or email sign-in, including link returns.
 - [x] Send first-time listeners through onboarding and conceptual model; returning listeners to the library.
 - [x] Verify authenticated navigation on desktop and mobile and check for errors.
+- [ ] Make upload audio-first with only a title and required permission checkbox.
+- [ ] Show audio-based findings before optional artist corrections and goals; save and refine the report.
+- [ ] Verify the signed-in upload and refinement flow and check errors.
