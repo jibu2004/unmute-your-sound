@@ -331,7 +331,7 @@ function SceneAwaken({ active }: { active: boolean }) {
         className="absolute inset-0 opacity-30"
         style={{
           backgroundImage:
-            "linear-gradient(to right, color-mix(in srgb, var(--studio-steel 25%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--studio-steel 15%, transparent) 1px, transparent 1px)",
+            "linear-gradient(to right, color-mix(in srgb, var(--studio-steel) 25%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--studio-steel) 15%, transparent) 1px, transparent 1px)",
           backgroundSize: "32px 32px",
         }}
       />
@@ -346,9 +346,9 @@ function SceneAwaken({ active }: { active: boolean }) {
       {/* layered waveforms */}
       <div className="absolute inset-0 flex flex-col justify-center gap-6 px-10">
         {[
-          { color: "var(--studio-cyan", delay: 0 },
-          { color: "var(--studio-steel", delay: 0.2 },
-          { color: "var(--studio-amber", delay: 0.4 },
+          { color: "var(--studio-cyan)", delay: 0 },
+          { color: "var(--studio-steel)", delay: 0.2 },
+          { color: "var(--studio-amber)", delay: 0.4 },
         ].map((row, ri) => (
           <div key={ri} className="flex h-12 items-end gap-[2px]">
             {Array.from({ length: 80 }).map((_, i) => {
@@ -394,8 +394,8 @@ function SceneAwaken({ active }: { active: boolean }) {
         @keyframes awaken-bar { 0% { transform: scaleY(0.35) } 100% { transform: scaleY(1) } }
         @keyframes scan-x { 0% { transform: translateX(0) } 100% { transform: translateX(100vw) } }
         @keyframes node-pulse {
-          0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--studio-steel 40%, transparent); }
-          50% { transform: scale(1.35); box-shadow: 0 0 0 10px color-mix(in srgb, var(--studio-steel 0%, transparent); }
+          0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--studio-steel) 40%, transparent); }
+          50% { transform: scale(1.35); box-shadow: 0 0 0 10px color-mix(in srgb, var(--studio-steel) 0%, transparent); }
         }
       `}</style>
     </div>
@@ -438,8 +438,8 @@ function SceneHook({ active }: { active: boolean }) {
               className="w-[3px] rounded-full transition-colors"
               style={{
                 height: `${h}px`,
-                background: inHook ? "var(--studio-amber" : "color-mix(in srgb, var(--studio-white 25%, transparent)",
-                boxShadow: inHook ? "0 0 12px color-mix(in srgb, var(--studio-amber 60%, transparent)" : "none",
+                background: inHook ? "var(--studio-amber)" : "color-mix(in srgb, var(--studio-white) 25%, transparent)",
+                boxShadow: inHook ? "0 0 12px color-mix(in srgb, var(--studio-amber) 60%, transparent)" : "none",
                 animation: active && inHook ? `hook-pulse 1s ease-in-out ${i * 0.02}s infinite alternate` : undefined,
               }}
             />
@@ -461,7 +461,7 @@ function SceneHook({ active }: { active: boolean }) {
         <button
           onClick={() => setPlaying((p) => !p)}
           className="inline-flex items-center gap-2 rounded-full border border-highlight/40 bg-highlight/10 px-4 py-1.5 text-xs font-medium text-highlight-foreground hover:bg-highlight/20"
-          style={{ color: "var(--studio-amber" }}
+          style={{ color: "var(--studio-amber)" }}
         >
           {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
           {playing ? "Pause hook" : "Play hook"}
@@ -491,9 +491,9 @@ function SceneAudience({ active }: { active: boolean }) {
     <div className="relative h-full w-full">
       {/* connection web */}
       <svg className="absolute inset-0 h-full w-full" aria-hidden>
-        <line x1="28%" y1="32%" x2="64%" y2="48%" stroke="color-mix(in srgb, var(--studio-cyan 35%, transparent)" strokeDasharray="4 6" />
-        <line x1="38%" y1="68%" x2="64%" y2="48%" stroke="color-mix(in srgb, var(--studio-steel 35%, transparent)" strokeDasharray="4 6" />
-        <line x1="28%" y1="32%" x2="38%" y2="68%" stroke="color-mix(in srgb, var(--studio-white 12%, transparent)" strokeDasharray="2 6" />
+        <line x1="28%" y1="32%" x2="64%" y2="48%" stroke="color-mix(in srgb, var(--studio-cyan) 35%, transparent)" strokeDasharray="4 6" />
+        <line x1="38%" y1="68%" x2="64%" y2="48%" stroke="color-mix(in srgb, var(--studio-steel) 35%, transparent)" strokeDasharray="4 6" />
+        <line x1="28%" y1="32%" x2="38%" y2="68%" stroke="color-mix(in srgb, var(--studio-white) 12%, transparent)" strokeDasharray="2 6" />
       </svg>
 
       {clusters.map((c, idx) => (
@@ -619,8 +619,8 @@ function SceneGrowth({ active }: { active: boolean }) {
         <svg viewBox="0 0 100 90" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
           <defs>
             <linearGradient id="growth-fill" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="var(--studio-cyan" stopOpacity="0.35" />
-              <stop offset="100%" stopColor="var(--studio-cyan" stopOpacity="0" />
+              <stop offset="0%" stopColor="var(--studio-cyan)" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="var(--studio-cyan)" stopOpacity="0" />
             </linearGradient>
           </defs>
           {/* grid */}
@@ -640,7 +640,7 @@ function SceneGrowth({ active }: { active: boolean }) {
           <path
             d={path}
             fill="none"
-            stroke="var(--studio-cyan"
+            stroke="var(--studio-cyan)"
             strokeWidth="0.8"
             strokeLinecap="round"
             style={{
@@ -655,7 +655,7 @@ function SceneGrowth({ active }: { active: boolean }) {
               cx={p.x}
               cy={p.y}
               r="1.2"
-              fill="var(--studio-amber"
+              fill="var(--studio-amber)"
               style={{
                 opacity: active ? 1 : 0,
                 transition: `opacity 0.4s ease-out ${0.4 + i * 0.2}s`,
@@ -708,10 +708,10 @@ function SceneResolve({ active }: { active: boolean }) {
           const h = 14 + Math.sin(t * Math.PI) * 70;
           const color =
             t < 0.33
-              ? "var(--studio-cyan"
+              ? "var(--studio-cyan)"
               : t < 0.66
-                ? "var(--studio-steel"
-                : "var(--studio-amber";
+                ? "var(--studio-steel)"
+                : "var(--studio-amber)";
           return (
             <span
               key={i}

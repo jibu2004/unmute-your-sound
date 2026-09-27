@@ -212,7 +212,7 @@ export function TrackScrubber({
 
       <div className="mb-3 flex items-center justify-between text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
         <span className="flex items-center gap-2">
-          <span className="inline-block h-2 w-2 rounded-full" style={{ background: "var(--studio-amber" }} />
+          <span className="inline-block h-2 w-2 rounded-full" style={{ background: "var(--studio-amber)" }} />
           Hook {formatTime(safeStart)} → {formatTime(safeEnd)}
         </span>
         <span className="font-mono text-foreground/80">
@@ -254,8 +254,8 @@ export function TrackScrubber({
           style={{
             left: `${pct(safeStart)}%`,
             width: `${Math.max(1, pct(safeEnd) - pct(safeStart))}%`,
-            background: "linear-gradient(180deg, color-mix(in srgb, var(--studio-amber 12%, transparent), color-mix(in srgb, var(--studio-amber 4%, transparent))",
-            boxShadow: "0 0 40px color-mix(in srgb, var(--studio-amber 18%, transparent) inset",
+            background: "linear-gradient(180deg, color-mix(in srgb, var(--studio-amber) 12%, transparent), color-mix(in srgb, var(--studio-amber) 4%, transparent))",
+            boxShadow: "0 0 40px color-mix(in srgb, var(--studio-amber) 18%, transparent) inset",
           }}
         />
         <div className="pointer-events-none absolute inset-0 flex items-center gap-[2px] px-3">
@@ -265,10 +265,10 @@ export function TrackScrubber({
             const played = t <= head;
             const reactive = playing && Math.abs(t - head) < 2.5;
             const colorBase = inHook
-              ? "var(--studio-amber"
+              ? "var(--studio-amber)"
               : played
-                ? "var(--studio-cyan"
-                : "color-mix(in srgb, var(--studio-white 32%, transparent)";
+                ? "var(--studio-cyan)"
+                : "color-mix(in srgb, var(--studio-white) 32%, transparent)";
             return (
               <span
                 key={i}
@@ -277,7 +277,7 @@ export function TrackScrubber({
                   height: `${v * 100 * (reactive ? 1.15 : 1)}%`,
                   background: colorBase,
                   opacity: inHook ? 1 : played ? 0.9 : 0.6,
-                  boxShadow: inHook && reactive ? "0 0 8px color-mix(in srgb, var(--studio-amber 80%, transparent)" : "none",
+                  boxShadow: inHook && reactive ? "0 0 8px color-mix(in srgb, var(--studio-amber) 80%, transparent)" : "none",
                   transition: "height 80ms linear, opacity 200ms ease",
                 }}
               />
@@ -291,7 +291,7 @@ export function TrackScrubber({
             <span
               className="absolute left-1/2 top-1/2 h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full"
               style={{
-                background: "radial-gradient(circle, color-mix(in srgb, var(--studio-amber 35%, transparent), transparent 70%)",
+                background: "radial-gradient(circle, color-mix(in srgb, var(--studio-amber) 35%, transparent), transparent 70%)",
                 animation: "scrub-pulse 1.2s ease-out infinite",
               }}
             />
@@ -306,7 +306,7 @@ export function TrackScrubber({
           disabled={disabled}
           aria-label={playing ? "Pause" : "Play"}
           className="inline-flex h-11 w-11 items-center justify-center rounded-full text-background transition disabled:opacity-40"
-          style={{ background: "var(--studio-amber" }}
+          style={{ background: "var(--studio-amber)" }}
         >
           {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 translate-x-[1px]" />}
         </button>
