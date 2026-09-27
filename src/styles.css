@@ -35,6 +35,13 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-studio-canvas: var(--studio-canvas);
+  --color-studio-panel: var(--studio-panel);
+  --color-studio-line: var(--studio-line);
+  --color-studio-amber: var(--studio-amber);
+  --color-studio-cyan: var(--studio-cyan);
+  --color-studio-white: var(--studio-white);
+  --color-studio-steel: var(--studio-steel);
 
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
@@ -77,6 +84,14 @@
   --border: oklch(1 0 0 / 8%);
   --input: oklch(1 0 0 / 12%);
   --ring: oklch(0.69 0.18 145);
+  /* Precision studio readouts: Phase 1 instrument language. */
+  --studio-canvas: #0a0a0c;
+  --studio-panel: #14151b;
+  --studio-line: #22232b;
+  --studio-amber: #ff9e0b;
+  --studio-cyan: #00e5ff;
+  --studio-white: #f4f4f5;
+  --studio-steel: #94a3b8;
 }
 
 .dark {

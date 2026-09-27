@@ -4,3 +4,4 @@
 - [x] Make upload audio-first with only a title and required permission checkbox.
 - [x] Show audio-based findings before optional artist corrections and goals; save and refine the report.
 - [x] Verify the signed-in upload and refinement flow and check errors.
+- [x] Build and verify Phase 1 studio diagnostic with honest AI/DSP labels and playable arrangement timeline.

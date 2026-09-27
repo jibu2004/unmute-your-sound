@@ -22,6 +22,7 @@ import type { AudioMetrics } from "@/lib/analysis.server";
 import { getAnalysisResult, getLatestAnalysis, getTrackAudioUrl, type StoredAnalysis } from "@/lib/analysis.functions";
 import { TrackScrubber } from "@/components/TrackScrubber";
 import { InsightsReview } from "@/components/InsightsReview";
+import { PhaseOneDiagnostic } from "@/components/PhaseOneDiagnostic";
 
 type Stored = {
   input: { trackName: string; genre?: string; language?: string; mood?: string; intention?: string };
@@ -33,7 +34,7 @@ type Stored = {
 };
 
 const PHASES = [
-  { key: "processing", label: "AI Processing", icon: Sparkles, tone: "insight" as const },
+  { key: "processing", label: "Sonic Diagnostic", icon: Sparkles, tone: "insight" as const },
   { key: "hook", label: "Hook Analysis", icon: Repeat, tone: "highlight" as const },
   { key: "audience", label: "Audience", icon: Users, tone: "insight" as const },
   { key: "platforms", label: "Platform Fit", icon: Target, tone: "primary" as const },
@@ -135,20 +136,20 @@ function Insights() {
   const next = activeIdx < PHASES.length - 1 ? PHASES[activeIdx + 1] : null;
 
   return (
-    <div className="min-h-screen">
+    <div className={`min-h-screen ${active.key === "processing" ? "bg-studio-canvas" : ""}`}>
       <AppHeader />
       <main className="mx-auto max-w-7xl px-6 py-10">
-        <div className="anim-fade-up">
+        <div className={active.key === "processing" ? "" : "anim-fade-up"}>
           <div className="text-xs uppercase tracking-wider text-muted-foreground">Analysis · {active.label}</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight md:text-4xl">
-            {input.trackName}, <span className="text-gradient-insight">unmuted</span>
+            {input.trackName}, <span className={active.key === "processing" ? "text-studio-cyan" : "text-gradient-insight"}>unmuted</span>
           </h1>
         </div>
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[260px_1fr]">
           {/* Stepper */}
           <aside className="lg:sticky lg:top-20 lg:self-start">
-            <ol className="glass-card space-y-1 rounded-2xl p-2">
+            <ol className={`space-y-1 p-2 ${active.key === "processing" ? "rounded-md border border-studio-line bg-studio-panel" : "glass-card rounded-2xl"}`}>
               {PHASES.map((p, i) => {
                 const Icon = p.icon;
                 const isActive = i === activeIdx;
@@ -157,16 +158,16 @@ function Insights() {
                   <li key={p.key}>
                     <button
                       onClick={() => go(p.key)}
-                      className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
+                      className={`group flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm transition ${active.key === "processing" ? "rounded-sm" : "rounded-xl"} ${
                         isActive
-                          ? "bg-primary/10 text-foreground"
+                          ? active.key === "processing" ? "bg-studio-cyan/10 text-studio-white" : "bg-primary/10 text-foreground"
                           : "text-muted-foreground hover:bg-accent hover:text-foreground"
                       }`}
                     >
                       <span
                         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ring-1 transition ${
                           isActive
-                            ? `bg-${p.tone}/15 ring-${p.tone}/30 text-${p.tone}`
+                            ? active.key === "processing" ? "bg-studio-cyan/10 ring-studio-cyan/30 text-studio-cyan" : `bg-${p.tone}/15 ring-${p.tone}/30 text-${p.tone}`
                             : isDone
                               ? "bg-primary/10 ring-primary/20 text-primary"
                               : "bg-muted ring-border text-muted-foreground"
@@ -175,10 +176,10 @@ function Insights() {
                         {isDone ? <CheckCircle2 className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="text-[11px] uppercase tracking-wider text-muted-foreground/80">
+                          <div className="text-[11px] uppercase text-muted-foreground/80">
                           Phase {i + 1}
                         </div>
-                        <div className={`truncate ${isActive ? "font-medium text-foreground" : ""}`}>{p.label}</div>
+                        <div className={`truncate ${isActive ? active.key === "processing" ? "font-medium text-studio-white" : "font-medium text-foreground" : ""}`}>{p.label}</div>
                       </div>
                     </button>
                   </li>
@@ -188,8 +189,8 @@ function Insights() {
           </aside>
 
           {/* Content */}
-          <section className="anim-fade-up" key={active.key}>
-            {active.key === "processing" && <ProcessingPhase result={result} input={input} audio={data.audio} />}
+           <section className={active.key === "processing" ? "min-w-0" : "anim-fade-up min-w-0"} key={active.key}>
+            {active.key === "processing" && <PhaseOneDiagnostic result={result} audio={data.audio} trackId={data.trackId} durationSeconds={data.durationSeconds} />}
             {active.key === "processing" && <InsightsReview data={data.report} onUpdated={(updated) => setData({
               input: { trackName: updated.trackTitle, genre: updated.genre ?? undefined },
               result: updated.result, audio: updated.audio, trackId: updated.trackId,
@@ -224,7 +225,7 @@ function Insights() {
               {next ? (
                 <button
                   onClick={() => go(next.key)}
-                  className="group inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+                   className={`group inline-flex items-center gap-2 rounded-md px-5 py-2.5 text-sm font-semibold ${active.key === "processing" ? "bg-studio-cyan text-studio-canvas hover:bg-studio-cyan/80" : "bg-primary text-primary-foreground hover:bg-primary/90"}`}
                 >
                   {next.label}
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -242,151 +243,6 @@ function Insights() {
           </section>
         </div>
       </main>
-    </div>
-  );
-}
-
-/* ===================== PHASE 1 ===================== */
-function ProcessingPhase({
-  result,
-  input,
-  audio,
-}: {
-  result: FullAnalysis;
-  input: Stored["input"];
-  audio?: AudioMetrics | null;
-}) {
-  const { phase1 } = result;
-  return (
-    <div className="space-y-4">
-      <PhaseHeader
-        tone="insight"
-        chip="Phase 1"
-        title="Creative & Lyrical Breakdown"
-        subtitle="What the recording reveals about your sound."
-      />
-
-      {audio && (
-        <div className="grid gap-4 md:grid-cols-4">
-          <Card>
-            <Label>Tempo</Label>
-            <Body>{Math.round(audio.bpm)} BPM</Body>
-          </Card>
-          <Card>
-            <Label>Key</Label>
-            <Body>{audio.musicalKey}</Body>
-          </Card>
-          <Card>
-            <Label>Energy</Label>
-            <Body>{Math.round(audio.energy)} / 100</Body>
-          </Card>
-          <Card>
-            <Label>Loudness</Label>
-            <Body>{audio.loudnessImpression}</Body>
-          </Card>
-          <div className="md:col-span-4">
-            <Card>
-              <Label>Heard in the recording</Label>
-              <Body muted>{audio.productionNotes}</Body>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {audio.instrumentation.map((i) => (
-                  <span key={i} className="rounded-full bg-insight/15 px-3 py-1 text-xs text-insight">
-                    {i}
-                  </span>
-                ))}
-              </div>
-              <div className="mt-4 space-y-1.5">
-                {audio.sections.map((sec, i) => (
-                  <div key={i} className="flex items-baseline gap-3 text-sm">
-                    <span className="w-28 shrink-0 font-medium">{sec.label}</span>
-                    <span className="tabular-nums text-xs text-muted-foreground">
-                      {Math.round(sec.startSec)}s–{Math.round(sec.endSec)}s
-                    </span>
-                    <span className="text-muted-foreground">{sec.note}</span>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          </div>
-        </div>
-      )}
-
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardIcon tone="insight" Icon={Sparkles} />
-          <Label>Theme</Label>
-          <Body>{phase1.theme}</Body>
-        </Card>
-        <Card>
-          <CardIcon tone="insight" Icon={Music} />
-          <Label>Genre reading</Label>
-          <div className="mt-1 flex items-center gap-2 text-sm font-medium">
-            {phase1.genreReading.aligned ? (
-              <CheckCircle2 className="h-4 w-4 text-primary" />
-            ) : (
-              <AlertTriangle className="h-4 w-4 text-highlight" />
-            )}
-            <span>
-              {input.genre ? `${input.genre} · ${phase1.genreReading.aligned ? "Aligned" : "Drift detected"}` : "AI genre reading"}
-            </span>
-          </div>
-          <Body muted>{phase1.genreReading.verdict}</Body>
-        </Card>
-        <Card>
-          <CardIcon tone="insight" Icon={BookText} />
-          <Label>Lyrical insight</Label>
-          <Body>
-            {phase1.lyricsInsight.tone} · {phase1.lyricsInsight.subject}
-          </Body>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
-            <Quote className="h-4 w-4 text-insight" /> Lyrical message
-          </div>
-          <Body muted>{phase1.lyricsInsight.message}</Body>
-          {phase1.lyricsInsight.hooks.length > 0 && (
-            <div className="mt-4">
-              <Label>Hook phrases</Label>
-              <ul className="mt-2 space-y-1.5">
-                {phase1.lyricsInsight.hooks.map((h, i) => (
-                  <li
-                    key={i}
-                    className="rounded-md border border-border bg-surface/40 px-3 py-2 text-sm italic text-foreground/90"
-                  >
-                   {h}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </Card>
-
-        <Card>
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
-            <Sparkles className="h-4 w-4 text-highlight" /> Mood signature
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {phase1.moodSignature.map((m, i) => (
-              <span
-                key={i}
-                className="rounded-full bg-highlight/15 px-3 py-1 text-xs font-medium text-highlight"
-              >
-                {m}
-              </span>
-            ))}
-          </div>
-          <div className="mt-6 rounded-xl border border-primary/30 bg-primary/5 p-4">
-            <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-primary">
-              <Mic2 className="h-3.5 w-3.5" />
-              Producer note
-            </div>
-            <Body>{phase1.producerNote}</Body>
-          </div>
-        </Card>
-      </div>
     </div>
   );
 }
