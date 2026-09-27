@@ -34,7 +34,7 @@ type Stored = {
 };
 
 const PHASES = [
-  { key: "processing", label: "AI Processing", icon: Sparkles, tone: "insight" as const },
+  { key: "processing", label: "Sonic Diagnostic", icon: Sparkles, tone: "insight" as const },
   { key: "hook", label: "Hook Analysis", icon: Repeat, tone: "highlight" as const },
   { key: "audience", label: "Audience", icon: Users, tone: "insight" as const },
   { key: "platforms", label: "Platform Fit", icon: Target, tone: "primary" as const },
@@ -142,7 +142,7 @@ function Insights() {
         <div className="anim-fade-up">
           <div className="text-xs uppercase tracking-wider text-muted-foreground">Analysis · {active.label}</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight md:text-4xl">
-            {input.trackName}, <span className="text-gradient-insight">unmuted</span>
+            {input.trackName}, <span className={active.key === "processing" ? "text-studio-cyan" : "text-gradient-insight"}>unmuted</span>
           </h1>
         </div>
 
@@ -160,14 +160,14 @@ function Insights() {
                       onClick={() => go(p.key)}
                       className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
                         isActive
-                          ? "bg-primary/10 text-foreground"
+                          ? active.key === "processing" ? "bg-studio-cyan/10 text-studio-white" : "bg-primary/10 text-foreground"
                           : "text-muted-foreground hover:bg-accent hover:text-foreground"
                       }`}
                     >
                       <span
                         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ring-1 transition ${
                           isActive
-                            ? `bg-${p.tone}/15 ring-${p.tone}/30 text-${p.tone}`
+                            ? active.key === "processing" ? "bg-studio-cyan/10 ring-studio-cyan/30 text-studio-cyan" : `bg-${p.tone}/15 ring-${p.tone}/30 text-${p.tone}`
                             : isDone
                               ? "bg-primary/10 ring-primary/20 text-primary"
                               : "bg-muted ring-border text-muted-foreground"
@@ -225,7 +225,7 @@ function Insights() {
               {next ? (
                 <button
                   onClick={() => go(next.key)}
-                  className="group inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+                   className={`group inline-flex items-center gap-2 rounded-md px-5 py-2.5 text-sm font-semibold ${active.key === "processing" ? "bg-studio-cyan text-studio-canvas hover:bg-studio-cyan/80" : "bg-primary text-primary-foreground hover:bg-primary/90"}`}
                 >
                   {next.label}
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
