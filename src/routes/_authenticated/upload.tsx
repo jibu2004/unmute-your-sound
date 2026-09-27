@@ -232,7 +232,7 @@ function UploadPage() {
             type="checkbox"
             checked={consent}
             onChange={(e) => setConsent(e.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]"
+            className="mt-0.5 h-4 w-4 accent-accent-cyan"
           />
           <span className="text-muted-foreground">
             I own this recording or have permission to upload and analyze it.
