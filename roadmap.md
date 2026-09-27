@@ -7,4 +7,4 @@
 - [x] Build and verify Phase 1 studio diagnostic with honest AI/DSP labels and playable arrangement timeline.
 - [x] Polish Phase 1 with full-width labelled sections, audio-derived waveform, and honest energy readout.
 - [x] Prepare Phase 2 Hook Analysis direction using the same studio HUD language; do not build Phase 2 yet.
-- [ ] Extract Phase 1 studio tokens and reusable diagnostic, finding, and status components; verify layout and interactions.
+- [x] Extract Phase 1 studio tokens and reusable diagnostic, finding, and status components; verify layout and interactions.
