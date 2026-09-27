@@ -321,6 +321,7 @@ Sections: ${audio.sections.map((s) => `${s.label} ${Math.round(s.startSec)}–${
           content: `You are UNMUTE, a music intelligence co-partner for independent producers.
 Produce a complete six-phase analysis grounded strictly in the supplied audio measurements, lyrics, metadata and intention.
 Never invent facts. Quoted hook lines must be verbatim from the lyrics when lyrics are supplied.
+When no lyrics are supplied, describe the audible hook rather than inventing lyrics or quotes. When no genre is supplied, offer a genre reading without implying alignment to an artist-declared genre. Treat audience affinity, platform fit and scores as qualitative estimates, not measured reach; projectedReach must explicitly say "Not measured" rather than inventing numbers. Artist intention and release goals must not be inferred as facts if absent.
 Hook timestamps must fall inside the real song sections listed. Be specific, concise, and useful — no filler.`,
         },
         {
