@@ -22,6 +22,7 @@ import type { AudioMetrics } from "@/lib/analysis.server";
 import { getAnalysisResult, getLatestAnalysis, getTrackAudioUrl, type StoredAnalysis } from "@/lib/analysis.functions";
 import { TrackScrubber } from "@/components/TrackScrubber";
 import { InsightsReview } from "@/components/InsightsReview";
+import { PhaseOneDiagnostic } from "@/components/PhaseOneDiagnostic";
 
 type Stored = {
   input: { trackName: string; genre?: string; language?: string; mood?: string; intention?: string };
@@ -189,7 +190,7 @@ function Insights() {
 
           {/* Content */}
           <section className="anim-fade-up" key={active.key}>
-            {active.key === "processing" && <ProcessingPhase result={result} input={input} audio={data.audio} />}
+            {active.key === "processing" && <PhaseOneDiagnostic result={result} audio={data.audio} trackId={data.trackId} durationSeconds={data.durationSeconds} />}
             {active.key === "processing" && <InsightsReview data={data.report} onUpdated={(updated) => setData({
               input: { trackName: updated.trackTitle, genre: updated.genre ?? undefined },
               result: updated.result, audio: updated.audio, trackId: updated.trackId,
@@ -242,151 +243,6 @@ function Insights() {
           </section>
         </div>
       </main>
-    </div>
-  );
-}
-
-/* ===================== PHASE 1 ===================== */
-function ProcessingPhase({
-  result,
-  input,
-  audio,
-}: {
-  result: FullAnalysis;
-  input: Stored["input"];
-  audio?: AudioMetrics | null;
-}) {
-  const { phase1 } = result;
-  return (
-    <div className="space-y-4">
-      <PhaseHeader
-        tone="insight"
-        chip="Phase 1"
-        title="Creative & Lyrical Breakdown"
-        subtitle="What the recording reveals about your sound."
-      />
-
-      {audio && (
-        <div className="grid gap-4 md:grid-cols-4">
-          <Card>
-            <Label>Tempo</Label>
-            <Body>{Math.round(audio.bpm)} BPM</Body>
-          </Card>
-          <Card>
-            <Label>Key</Label>
-            <Body>{audio.musicalKey}</Body>
-          </Card>
-          <Card>
-            <Label>Energy</Label>
-            <Body>{Math.round(audio.energy)} / 100</Body>
-          </Card>
-          <Card>
-            <Label>Loudness</Label>
-            <Body>{audio.loudnessImpression}</Body>
-          </Card>
-          <div className="md:col-span-4">
-            <Card>
-              <Label>Heard in the recording</Label>
-              <Body muted>{audio.productionNotes}</Body>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {audio.instrumentation.map((i) => (
-                  <span key={i} className="rounded-full bg-insight/15 px-3 py-1 text-xs text-insight">
-                    {i}
-                  </span>
-                ))}
-              </div>
-              <div className="mt-4 space-y-1.5">
-                {audio.sections.map((sec, i) => (
-                  <div key={i} className="flex items-baseline gap-3 text-sm">
-                    <span className="w-28 shrink-0 font-medium">{sec.label}</span>
-                    <span className="tabular-nums text-xs text-muted-foreground">
-                      {Math.round(sec.startSec)}s–{Math.round(sec.endSec)}s
-                    </span>
-                    <span className="text-muted-foreground">{sec.note}</span>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          </div>
-        </div>
-      )}
-
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardIcon tone="insight" Icon={Sparkles} />
-          <Label>Theme</Label>
-          <Body>{phase1.theme}</Body>
-        </Card>
-        <Card>
-          <CardIcon tone="insight" Icon={Music} />
-          <Label>Genre reading</Label>
-          <div className="mt-1 flex items-center gap-2 text-sm font-medium">
-            {phase1.genreReading.aligned ? (
-              <CheckCircle2 className="h-4 w-4 text-primary" />
-            ) : (
-              <AlertTriangle className="h-4 w-4 text-highlight" />
-            )}
-            <span>
-              {input.genre ? `${input.genre} · ${phase1.genreReading.aligned ? "Aligned" : "Drift detected"}` : "AI genre reading"}
-            </span>
-          </div>
-          <Body muted>{phase1.genreReading.verdict}</Body>
-        </Card>
-        <Card>
-          <CardIcon tone="insight" Icon={BookText} />
-          <Label>Lyrical insight</Label>
-          <Body>
-            {phase1.lyricsInsight.tone} · {phase1.lyricsInsight.subject}
-          </Body>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
-            <Quote className="h-4 w-4 text-insight" /> Lyrical message
-          </div>
-          <Body muted>{phase1.lyricsInsight.message}</Body>
-          {phase1.lyricsInsight.hooks.length > 0 && (
-            <div className="mt-4">
-              <Label>Hook phrases</Label>
-              <ul className="mt-2 space-y-1.5">
-                {phase1.lyricsInsight.hooks.map((h, i) => (
-                  <li
-                    key={i}
-                    className="rounded-md border border-border bg-surface/40 px-3 py-2 text-sm italic text-foreground/90"
-                  >
-                   {h}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </Card>
-
-        <Card>
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
-            <Sparkles className="h-4 w-4 text-highlight" /> Mood signature
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {phase1.moodSignature.map((m, i) => (
-              <span
-                key={i}
-                className="rounded-full bg-highlight/15 px-3 py-1 text-xs font-medium text-highlight"
-              >
-                {m}
-              </span>
-            ))}
-          </div>
-          <div className="mt-6 rounded-xl border border-primary/30 bg-primary/5 p-4">
-            <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-primary">
-              <Mic2 className="h-3.5 w-3.5" />
-              Producer note
-            </div>
-            <Body>{phase1.producerNote}</Body>
-          </div>
-        </Card>
-      </div>
     </div>
   );
 }
