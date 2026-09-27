@@ -6,3 +6,4 @@
 - Keep studio semantic colors in global CSS and share diagnostic framing, status readouts, finding reveals, and timestamp-driven waveform timelines through UI components so later phases retain Phase 1's visual language.
 
 - Map legacy semantic color roles to Studio Hardware tokens in global CSS and use cyan for action/playback, amber for hook/attention, steel for AI readouts, red only for actual critical errors; this keeps every screen aligned without changing Phase 1 framing.
+- Keep Phases 2–6 in shared report views with selection-driven readouts and session-local review marks; the stored analysis remains authoritative and no UI score is an independently measured fact.
