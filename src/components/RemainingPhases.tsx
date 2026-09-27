@@ -1,0 +1,111 @@
+import { useEffect, useState } from "react";
+import { Check, Circle, Headphones, Play, Target } from "lucide-react";
+import type { FullAnalysis } from "@/lib/analysis-types";
+import { getTrackAudioUrl } from "@/lib/analysis.functions";
+import { TrackScrubber, formatTime } from "@/components/TrackScrubber";
+import { Button } from "@/components/ui/button";
+import { DiagnosticCard } from "@/components/ui/diagnostic-card";
+import { FindingReveal } from "@/components/ui/finding-reveal";
+import { StatusPill } from "@/components/ui/status-pill";
+
+// Older reports can contain ambiguous 0–1 scores; never present 1 as 1/100 or inflate it to 100.
+const score = (value: number) => Number.isFinite(value) && value >= 2 && value <= 100 ? value : null;
+const scoreText = (value: number) => score(value) == null ? "Unscored" : `${Math.round(value)} / 100`;
+const clamp = (value: number) => score(value) ?? 0;
+
+function PhaseFrame({ number, name, children }: { number: string; name: string; children: React.ReactNode }) {
+  return <div className="space-y-7 bg-surface-base text-text-lcd">
+    <header className="flex flex-wrap items-end justify-between gap-3 border-b border-surface-border pb-5">
+      <div><p className="font-mono text-[11px] uppercase text-accent-cyan">{number} / {name}</p><h2 className="mt-2 text-2xl font-semibold md:text-3xl">{name}</h2></div>
+      <StatusPill tone="cyan">AI INTERPRETATION</StatusPill>
+    </header>
+    {children}
+  </div>;
+}
+
+function Readout({ label, value, unit }: { label: string; value: string; unit?: string }) {
+  return <div className="border-b border-surface-border py-3 last:border-0"><p className="font-mono text-[10px] uppercase text-text-muted-steel">{label}</p><p className="mt-1 break-words font-mono text-lg text-text-lcd">{value} {unit && <span className="text-xs text-text-muted-steel">{unit}</span>}</p></div>;
+}
+
+function SignalBar({ value, amber = false }: { value: number; amber?: boolean }) {
+  return <div role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={score(value) == null ? undefined : Math.round(clamp(value))} aria-valuetext={scoreText(value)} className="h-1.5 w-full bg-surface-border"><div className={`h-full ${amber ? "bg-accent-amber" : "bg-accent-cyan"}`} style={{ width: `${clamp(value)}%` }} /></div>;
+}
+
+export function HookPhase({ result, trackId, trackTitle, durationSeconds }: { result: FullAnalysis; trackId: string | null; trackTitle: string; durationSeconds: number | null }) {
+  const { hook } = result;
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(Boolean(trackId));
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (!trackId) { setLoading(false); return; }
+    let active = true;
+    setLoading(true);
+    getTrackAudioUrl({ data: { trackId } }).then(({ url }) => { if (active) setAudioUrl(url); }).catch(() => { if (active) setAudioUrl(null); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [trackId]);
+  return <PhaseFrame number="02" name="Hook Analysis">
+    <DiagnosticCard label="UNMUTE / HOOK MONITOR" status="AUDIO / LIVE" primaryLabel="Track transport" secondaryLabel="Hook interpretation"
+      primary={<><p className="mb-4 font-mono text-xs uppercase text-text-muted-steel">Full recording / highlighted hook window</p><TrackScrubber audioUrl={audioUrl} loading={loading} hookStart={hook.startSec} hookEnd={hook.endSec} fallbackDuration={durationSeconds || Math.max(hook.endSec + 20, 120)} seedLabel={trackTitle + hook.hookLine} emptyMessage="Audio is unavailable for this recording." /></>}
+      secondary={<><StatusPill tone="amber">HOOK / {formatTime(hook.startSec)}–{formatTime(hook.endSec)}</StatusPill><Readout label="Hook potential · AI estimate" value={scoreText(hook.hookScore)} /><SignalBar value={hook.hookScore} amber /><Readout label="Replay potential · AI estimate" value={scoreText(hook.replayPotential)} /><SignalBar value={hook.replayPotential} /><p className="mt-6 font-mono text-[10px] uppercase text-text-muted-steel">Hook line</p><p className="mt-2 text-sm leading-relaxed text-text-lcd">{hook.hookLine}</p></>}
+    />
+    <FindingReveal category={`HOOK CANDIDATE / ${formatTime(hook.startSec)}–${formatTime(hook.endSec)}`} takeaway={hook.hookLine || "Listen to the highlighted window."} explanation={`${hook.reason} Hook and replay scores are AI assessments, not listener behavior measurements.`} expanded={expanded} onExpandedChange={setExpanded} />
+  </PhaseFrame>;
+}
+
+export function AudiencePhase({ result }: { result: FullAnalysis }) {
+  const { audience } = result;
+  const [selected, setSelected] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const cluster = audience.clusters[selected];
+  return <PhaseFrame number="03" name="Audience Analysis">
+    <DiagnosticCard label="UNMUTE / LISTENER MAP" status="PREDICTIVE" primaryLabel="Listener clusters" secondaryLabel="Selected listener profile"
+      primary={<><p className="mb-5 font-mono text-xs uppercase text-text-muted-steel">Listener affinities / AI estimates</p><div className="space-y-2">{audience.clusters.map((item, i) => <Button key={`${item.name}-${i}`} type="button" variant="ghost" aria-pressed={selected === i} onClick={() => { setSelected(i); setExpanded(false); }} className={`h-auto w-full flex-col items-stretch gap-3 rounded-sm border p-4 text-left hover:bg-surface-border ${selected === i ? "border-accent-cyan bg-accent-cyan/5" : "border-surface-border"}`}><span className="flex w-full items-center justify-between gap-3 text-text-lcd"><span className="min-w-0 whitespace-normal text-sm">{item.name}</span><span className="shrink-0 font-mono text-xs text-text-muted-steel">{scoreText(item.affinity)}</span></span><SignalBar value={item.affinity} amber={selected === i} /></Button>)}</div>{!audience.clusters.length && <p className="text-sm text-text-muted-steel">No listener clusters in this report.</p>}</>}
+      secondary={<><StatusPill>AI PREDICTION / NOT AUDIENCE DATA</StatusPill><Readout label="Selected listener" value={cluster?.name || audience.primaryListener || "--"} /><Readout label="Age range · AI suggestion" value={cluster?.ageRange || "--"} /><Readout label="Engagement estimate" value={scoreText(audience.engagementPrediction)} /><SignalBar value={audience.engagementPrediction} /><p className="mt-5 text-sm leading-relaxed text-text-muted-steel">{cluster?.description || audience.primaryListener}</p></>}
+    />
+    <FindingReveal category={cluster ? `LISTENER SIGNAL / ${cluster.name}` : "LISTENER SIGNAL"} takeaway={cluster?.description || audience.primaryListener} explanation="These listener groups and affinity scores are AI interpretations of the recording, not measured demographics, streaming statistics, or a guarantee of engagement." expanded={expanded} onExpandedChange={setExpanded} />
+  </PhaseFrame>;
+}
+
+export function PlatformsPhase({ result }: { result: FullAnalysis }) {
+  const { platforms } = result;
+  const sorted = platforms.fits.every((fit) => score(fit.score) != null) ? [...platforms.fits].sort((a, b) => b.score - a.score) : [...platforms.fits];
+  const [selected, setSelected] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const fit = sorted[selected];
+  return <PhaseFrame number="04" name="Platform Fit">
+    <DiagnosticCard label="UNMUTE / DISTRIBUTION ROUTER" status="PREDICTIVE" primaryLabel="Platform ranking" secondaryLabel="Platform readout"
+      primary={<><p className="mb-5 font-mono text-xs uppercase text-text-muted-steel">Platform fit / AI assessment</p><div className="space-y-2">{sorted.map((item, i) => <Button key={item.platform} type="button" variant="ghost" aria-pressed={selected === i} onClick={() => { setSelected(i); setExpanded(false); }} className={`h-auto w-full flex-col items-stretch gap-3 rounded-sm border p-4 text-left hover:bg-surface-border ${selected === i ? "border-accent-cyan bg-accent-cyan/5" : "border-surface-border"}`}><span className="flex w-full justify-between gap-3 text-sm text-text-lcd"><span className="truncate">{item.platform}</span><span className="font-mono text-text-muted-steel">{scoreText(item.score)}</span></span><SignalBar value={item.score} amber={selected === i} /></Button>)}</div>{!sorted.length && <p className="text-sm text-text-muted-steel">No platform fits in this report.</p>}</>}
+      secondary={<><StatusPill>AI ESTIMATE / NOT REACH DATA</StatusPill><Readout label="Selected platform" value={fit?.platform || platforms.bestPlatform || "--"} /><Readout label="Fit score · AI estimate" value={fit ? scoreText(fit.score) : "--"} /><p className="mt-5 text-sm leading-relaxed text-text-lcd">{fit?.reason || platforms.releaseStrategy}</p><p className="mt-5 border-t border-surface-border pt-4 text-xs text-text-muted-steel">Release approach: {platforms.releaseStrategy}</p></>}
+    />
+    <FindingReveal category={`DISTRIBUTION / ${fit?.platform || platforms.bestPlatform}`} takeaway={fit?.reason || platforms.releaseStrategy} explanation="Platform rankings are suggestions based on this track's AI analysis. They do not measure real listeners or forecast an actual reach number; test performance with released content." expanded={expanded} onExpandedChange={setExpanded} />
+  </PhaseFrame>;
+}
+
+export function ImprovementsPhase({ result }: { result: FullAnalysis }) {
+  const [selected, setSelected] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const [reviewed, setReviewed] = useState<number[]>([]);
+  const item = result.improvements[selected];
+  return <PhaseFrame number="05" name="Track Improvements">
+    <DiagnosticCard label="UNMUTE / PRODUCTION QUEUE" status="REVIEW" primaryLabel="Production suggestions" secondaryLabel="Selected action"
+      primary={<><p className="mb-5 font-mono text-xs uppercase text-text-muted-steel">Suggestions / select to inspect</p><div className="space-y-2">{result.improvements.map((imp, i) => <Button key={`${imp.area}-${i}`} type="button" variant="ghost" aria-pressed={selected === i} onClick={() => { setSelected(i); setExpanded(false); }} className={`h-auto w-full justify-between gap-3 whitespace-normal rounded-sm border p-4 text-left hover:bg-surface-border ${selected === i ? "border-accent-cyan bg-accent-cyan/5" : "border-surface-border"}`}><span className="flex items-center gap-3 text-sm text-text-lcd">{reviewed.includes(i) ? <Check className="h-4 w-4 shrink-0 text-accent-cyan" /> : <Circle className="h-4 w-4 shrink-0 text-text-muted-steel" />}{imp.area}</span><StatusPill tone={imp.priority === "high" ? "amber" : "neutral"}>{imp.priority.toUpperCase()}</StatusPill></Button>)}</div>{!result.improvements.length && <p className="text-sm text-text-muted-steel">No improvements suggested in this report.</p>}</>}
+      secondary={<><StatusPill tone={item?.priority === "high" ? "amber" : "neutral"}>{item ? `${item.priority.toUpperCase()} PRIORITY` : "NO SUGGESTION"}</StatusPill><Readout label="Production area" value={item?.area || "--"} /><p className="mt-4 text-sm leading-relaxed text-text-lcd">{item?.suggestion}</p>{item && <Button type="button" variant="outline" onClick={() => setReviewed((current) => current.includes(selected) ? current.filter((n) => n !== selected) : [...current, selected])} className="mt-7 border-surface-border text-text-lcd">{reviewed.includes(selected) ? <Check className="mr-2 h-4 w-4 text-accent-cyan" /> : <Circle className="mr-2 h-4 w-4" />}{reviewed.includes(selected) ? "Reviewed" : "Mark reviewed"}</Button>}<p className="mt-3 text-xs text-text-muted-steel">Review marks are for this session only.</p></>}
+    />
+    <FindingReveal category={`PRODUCTION / ${item?.area || "GUIDANCE"}`} takeaway={item?.suggestion || "No suggested action in this report."} explanation="This is an AI production suggestion based on the analyzed recording. Priority reflects the model's assessment, not a measured technical fault." expanded={expanded} onExpandedChange={setExpanded} />
+  </PhaseFrame>;
+}
+
+const strategyKeys = ["releaseCadence", "uploadFrequency", "retentionTip", "growthInsight"] as const;
+const strategyLabels = ["Release cadence", "Upload frequency", "Audience retention", "Growth insight"];
+export function ConsistencyPhase({ result }: { result: FullAnalysis }) {
+  const [selected, setSelected] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const current = result.consistency[strategyKeys[selected]];
+  return <PhaseFrame number="06" name="Release Strategy">
+    <DiagnosticCard label="UNMUTE / RELEASE SEQUENCE" status="PLANNING" primaryLabel="Strategy steps" secondaryLabel="Selected strategy"
+      primary={<><p className="mb-5 font-mono text-xs uppercase text-text-muted-steel">Choose a planning channel</p><div className="grid gap-2 sm:grid-cols-2">{strategyKeys.map((key, i) => <Button key={key} type="button" variant="ghost" aria-pressed={selected === i} onClick={() => { setSelected(i); setExpanded(false); }} className={`h-24 w-full justify-start gap-3 rounded-sm border p-4 text-left hover:bg-surface-border ${selected === i ? "border-accent-cyan bg-accent-cyan/5 text-text-lcd" : "border-surface-border text-text-muted-steel"}`}>{i === 0 ? <Play className="h-4 w-4 shrink-0" /> : i === 1 ? <Circle className="h-4 w-4 shrink-0" /> : i === 2 ? <Headphones className="h-4 w-4 shrink-0" /> : <Target className="h-4 w-4 shrink-0" />}<span className="whitespace-normal text-sm">{strategyLabels[i]}</span></Button>)}</div></>}
+      secondary={<><StatusPill>AI SUGGESTION / NOT FORECAST</StatusPill><Readout label="Selected channel" value={strategyLabels[selected]} /><p className="mt-5 text-base leading-relaxed text-text-lcd">{current}</p><p className="mt-6 border-t border-surface-border pt-4 text-xs text-text-muted-steel">A release plan to test and adapt, not a predicted outcome.</p></>}
+    />
+    <FindingReveal category={`STRATEGY / ${strategyLabels[selected].toUpperCase()}`} takeaway={current} explanation="This recommendation is generated from the track's analysis and available artist context. It is not based on measured campaign results; adapt it to your own resources and audience feedback." expanded={expanded} onExpandedChange={setExpanded} />
+  </PhaseFrame>;
+}
