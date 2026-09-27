@@ -22,7 +22,6 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [selected, setSelected] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
 
   const sections = useMemo(() => (audio?.sections ?? [])
@@ -47,7 +46,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
     return () => { active = false; };
   }, [trackId]);
 
-  const activeIndex = selected ?? sections.findIndex((s) => time >= s.startSec && time < s.endSec);
+  const activeIndex = sections.findIndex((s) => time >= s.startSec && time < s.endSec);
   const section = sections[activeIndex] ?? null;
 
   function seek(t: number) {
@@ -70,7 +69,6 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
   function selectSection(index: number) {
     const s = sections[index];
     if (!s) return;
-    setSelected(index);
     setExpanded(false);
     seek(s.startSec);
     void play();
@@ -143,26 +141,30 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
           <div className="mb-4 flex items-center gap-3">
             <Button type="button" size="icon" title={playing ? "Pause" : "Play"} aria-label={playing ? "Pause" : "Play"} disabled={!url} onClick={() => { if (playing) player.current?.pause(); else void play(); }} className="h-10 w-10 shrink-0 bg-studio-cyan text-studio-canvas hover:bg-studio-cyan/80 disabled:opacity-40">{playing ? <Pause /> : <Play />}</Button>
             <Button type="button" size="icon" variant="ghost" title={muted ? "Unmute" : "Mute"} aria-label={muted ? "Unmute" : "Mute"} disabled={!url} onClick={() => { setMuted((value) => { if (player.current) player.current.muted = !value; return !value; }); }} className="h-10 w-10 shrink-0 text-studio-steel hover:bg-studio-line hover:text-studio-white">{muted ? <VolumeX /> : <Volume2 />}</Button>
-            <input type="range" aria-label="Scrub audio" min={0} max={Math.max(1, duration || timelineEnd)} step={0.1} value={Math.min(time, duration || timelineEnd)} onChange={(e) => { seek(Number(e.target.value)); setSelected(null); }} className="min-w-0 flex-1 cursor-pointer accent-studio-cyan" />
+            <input type="range" aria-label="Scrub audio" min={0} max={Math.max(1, duration || timelineEnd)} step={0.1} value={Math.min(time, duration || timelineEnd)} onChange={(e) => seek(Number(e.target.value))} className="min-w-0 flex-1 cursor-pointer accent-studio-cyan" />
           </div>
           {audioError && <p role="alert" className="mb-3 text-xs text-studio-amber">{audioError}</p>}
           {!url && !audioError && <p className="mb-3 text-xs text-studio-steel">{loading ? "Loading audio…" : "Audio is unavailable for this report."}</p>}
-          <div className="relative h-6 border-b border-studio-line font-mono text-[10px] tabular-nums text-studio-steel">
-            {[0, 0.25, 0.5, 0.75, 1].map((part) => (
-              <span key={part} className="absolute bottom-1 -translate-x-1/2 first:translate-x-0 last:-translate-x-full" style={{ left: `${part * 100}%` }}>{formatTime(part * timelineEnd)}</span>
-            ))}
-          </div>
-          <div className="relative mt-3 h-24 overflow-hidden border border-studio-line bg-studio-canvas md:h-28">
+           <div className="overflow-x-auto" aria-label="Scroll arrangement sections">
+           <div className="min-w-[900px]">
+           <div className="relative h-6 border-b border-studio-line font-mono text-[10px] tabular-nums text-studio-steel">
+             {[0, 0.25, 0.5, 0.75, 1].map((part) => (
+               <span key={part} className="absolute bottom-1 -translate-x-1/2 first:translate-x-0 last:-translate-x-full" style={{ left: `${part * 100}%` }}>{formatTime(part * timelineEnd)}</span>
+             ))}
+           </div>
+           <div className="relative mt-3 h-24 overflow-hidden border border-studio-line bg-studio-canvas md:h-28">
             {sections.map((s, i) => (
               <Button key={`${s.startSec}-${i}`} type="button" variant="ghost" title={`Play ${s.label} at ${formatTime(s.startSec)}`} aria-label={`Play ${s.label} at ${formatTime(s.startSec)}`} aria-pressed={activeIndex === i} onClick={() => selectSection(i)}
                 className={`absolute top-0 h-full min-w-0 flex-col items-start justify-center overflow-hidden rounded-none border-l border-studio-amber/60 px-1 text-left font-mono text-[10px] hover:bg-studio-cyan/10 md:px-3 ${activeIndex === i ? "bg-studio-cyan/10 text-studio-white" : "text-studio-steel"}`}
                 style={{ left: `${Math.max(0, Math.min(100, s.startSec / timelineEnd * 100))}%`, width: `${Math.max(0, Math.min(timelineEnd, s.endSec) - Math.max(0, s.startSec)) / timelineEnd * 100}%` }}>
-                <span className="w-full truncate text-xs md:text-sm">{s.label}</span><span className="mt-1 hidden text-[10px] md:block">{formatTime(s.startSec)}</span>
+                 <span className="w-full truncate text-xs">{s.label}</span><span className="mt-1 text-[10px]">{formatTime(s.startSec)}</span>
               </Button>
             ))}
             <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-studio-cyan" style={{ left: `${Math.min(100, time / timelineEnd * 100)}%` }} />
             {sections.length === 0 && <div className="flex h-full items-center px-4 text-xs text-studio-steel">No arrangement sections were returned for this track.</div>}
           </div>
+           </div>
+           </div>
           <p className="mt-3 font-mono text-[10px] uppercase text-studio-steel">Amber = inferred section boundary <span className="mx-2">/</span> Cyan = audio playhead</p>
         </div>
       </section>

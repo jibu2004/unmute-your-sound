@@ -136,10 +136,10 @@ function Insights() {
   const next = activeIdx < PHASES.length - 1 ? PHASES[activeIdx + 1] : null;
 
   return (
-    <div className="min-h-screen">
+    <div className={`min-h-screen ${active.key === "processing" ? "bg-studio-canvas" : ""}`}>
       <AppHeader />
       <main className="mx-auto max-w-7xl px-6 py-10">
-        <div className="anim-fade-up">
+        <div className={active.key === "processing" ? "" : "anim-fade-up"}>
           <div className="text-xs uppercase tracking-wider text-muted-foreground">Analysis · {active.label}</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight md:text-4xl">
             {input.trackName}, <span className={active.key === "processing" ? "text-studio-cyan" : "text-gradient-insight"}>unmuted</span>
@@ -149,7 +149,7 @@ function Insights() {
         <div className="mt-8 grid gap-6 lg:grid-cols-[260px_1fr]">
           {/* Stepper */}
           <aside className="lg:sticky lg:top-20 lg:self-start">
-            <ol className="glass-card space-y-1 rounded-2xl p-2">
+            <ol className={`space-y-1 p-2 ${active.key === "processing" ? "rounded-md border border-studio-line bg-studio-panel" : "glass-card rounded-2xl"}`}>
               {PHASES.map((p, i) => {
                 const Icon = p.icon;
                 const isActive = i === activeIdx;
@@ -158,7 +158,7 @@ function Insights() {
                   <li key={p.key}>
                     <button
                       onClick={() => go(p.key)}
-                      className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
+                      className={`group flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm transition ${active.key === "processing" ? "rounded-sm" : "rounded-xl"} ${
                         isActive
                           ? active.key === "processing" ? "bg-studio-cyan/10 text-studio-white" : "bg-primary/10 text-foreground"
                           : "text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -176,10 +176,10 @@ function Insights() {
                         {isDone ? <CheckCircle2 className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="text-[11px] uppercase tracking-wider text-muted-foreground/80">
+                          <div className="text-[11px] uppercase text-muted-foreground/80">
                           Phase {i + 1}
                         </div>
-                        <div className={`truncate ${isActive ? "font-medium text-foreground" : ""}`}>{p.label}</div>
+                        <div className={`truncate ${isActive ? active.key === "processing" ? "font-medium text-studio-white" : "font-medium text-foreground" : ""}`}>{p.label}</div>
                       </div>
                     </button>
                   </li>
@@ -189,7 +189,7 @@ function Insights() {
           </aside>
 
           {/* Content */}
-          <section className="anim-fade-up" key={active.key}>
+           <section className={active.key === "processing" ? "min-w-0" : "anim-fade-up min-w-0"} key={active.key}>
             {active.key === "processing" && <PhaseOneDiagnostic result={result} audio={data.audio} trackId={data.trackId} durationSeconds={data.durationSeconds} />}
             {active.key === "processing" && <InsightsReview data={data.report} onUpdated={(updated) => setData({
               input: { trackName: updated.trackTitle, genre: updated.genre ?? undefined },
