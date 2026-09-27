@@ -26,7 +26,7 @@ function Onboarding() {
       <header className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-6">
         <Logo />
         <button
-          onClick={() => navigate({ to: "/upload" })}
+          onClick={() => navigate({ to: "/intro" })}
           className="text-sm text-muted-foreground hover:text-foreground"
         >
           Skip
@@ -62,7 +62,7 @@ function Onboarding() {
 
         <div className="mt-12 flex items-center justify-between">
           <button
-            onClick={() => navigate({ to: "/upload" })}
+            onClick={() => navigate({ to: "/intro" })}
             className="text-sm text-muted-foreground hover:text-foreground"
           >
             Skip for now
