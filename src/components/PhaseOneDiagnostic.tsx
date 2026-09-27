@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 import type { AudioMetrics } from "@/lib/analysis.server";
 import type { FullAnalysis } from "@/lib/analysis-types";
 import { getTrackAudioUrl } from "@/lib/analysis.functions";
 import { Button } from "@/components/ui/button";
+import { DiagnosticCard } from "@/components/ui/diagnostic-card";
+import { FindingReveal } from "@/components/ui/finding-reveal";
+import { StatusPill } from "@/components/ui/status-pill";
 import { formatTime } from "@/components/TrackScrubber";
 
 type Props = {
@@ -118,55 +121,54 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
   ];
 
   return (
-    <div className="space-y-8 bg-studio-canvas text-studio-white">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-studio-line pb-5">
+    <div className="space-y-8 bg-surface-base text-text-lcd">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-surface-border pb-5">
         <div>
-          <p className="font-mono text-[11px] uppercase text-studio-cyan">01 / Sonic diagnostic</p>
+          <p className="font-mono text-[11px] uppercase text-accent-cyan">01 / Sonic diagnostic</p>
           <h2 className="mt-2 text-2xl font-semibold md:text-3xl">Inside the recording</h2>
         </div>
-        <span className="font-mono text-xs text-studio-steel">SIGNAL / ANALYSIS</span>
+        <span className="font-mono text-xs text-text-muted-steel">SIGNAL / ANALYSIS</span>
       </header>
 
-      <div className="overflow-hidden rounded-md border border-studio-line bg-studio-panel">
-        <div className="flex items-center justify-between border-b border-studio-line px-5 py-3 font-mono text-[10px] uppercase text-studio-steel">
-          <span>UNMUTE / DIAGNOSTIC DISPLAY</span><span className="text-studio-cyan">AI + DSP</span>
-        </div>
-        <div className="grid lg:grid-cols-[1.15fr_1fr]">
-          <section className="border-b border-studio-line p-5 lg:border-b-0 lg:border-r lg:p-7" aria-label="AI inferred profile">
+      <DiagnosticCard label="UNMUTE / DIAGNOSTIC DISPLAY" status="AI + DSP" primaryLabel="AI inferred profile" secondaryLabel="Measured audio metrics"
+        primary={
+          <>
             <div className="mb-5 flex items-center justify-between gap-3">
-              <h3 className="font-mono text-xs uppercase text-studio-white">AI Inferred Profile</h3>
-              <span className="font-mono text-[10px] text-studio-steel">NOT A DSP MEASUREMENT</span>
+              <h3 className="font-mono text-xs uppercase text-text-lcd">AI Inferred Profile</h3>
+              <StatusPill appearance="inline">NOT A DSP MEASUREMENT</StatusPill>
             </div>
-            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-studio-line bg-studio-line">
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-surface-border bg-surface-border">
               {inferred.map((item) => (
-                <div key={item.label} className="min-h-24 bg-studio-panel p-4">
-                  <div className="font-mono text-[10px] uppercase text-studio-steel">{item.label}</div>
-                  <div className="mt-3 break-words font-mono text-lg leading-snug text-studio-white md:text-xl">{item.value}</div>
-                   {item.label === "Energy" && <><div role="meter" aria-label="AI-inferred energy" aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.meter ?? undefined} aria-valuetext={item.meter == null ? "Unscored" : `${item.meter} out of 100`} className="mt-3 h-1 overflow-hidden bg-studio-line"><div className="h-full bg-studio-cyan" style={{ width: `${item.meter ?? 0}%` }} /></div>{item.meter == null && <span className="mt-1 block font-mono text-[10px] text-studio-steel">AI estimate needs review</span>}</>}
+                <div key={item.label} className="min-h-24 bg-surface-panel p-4">
+                  <div className="font-mono text-[10px] uppercase text-text-muted-steel">{item.label}</div>
+                  <div className="mt-3 break-words font-mono text-lg leading-snug text-text-lcd md:text-xl">{item.value}</div>
+                   {item.label === "Energy" && <><div role="meter" aria-label="AI-inferred energy" aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.meter ?? undefined} aria-valuetext={item.meter == null ? "Unscored" : `${item.meter} out of 100`} className="mt-3 h-1 overflow-hidden bg-surface-border"><div className="h-full bg-accent-cyan" style={{ width: `${item.meter ?? 0}%` }} /></div>{item.meter == null && <span className="mt-1 block font-mono text-[10px] text-text-muted-steel">AI estimate needs review</span>}</>}
                 </div>
               ))}
             </div>
-            <div className="mt-5 border-t border-studio-line pt-4">
-              <div className="font-mono text-[10px] uppercase text-studio-steel">Genre DNA · AI reading</div>
-              <p className="mt-2 text-sm leading-relaxed text-studio-white">{result.phase1.genreReading.verdict || "--"}</p>
+            <div className="mt-5 border-t border-surface-border pt-4">
+              <div className="font-mono text-[10px] uppercase text-text-muted-steel">Genre DNA · AI reading</div>
+              <p className="mt-2 text-sm leading-relaxed text-text-lcd">{result.phase1.genreReading.verdict || "--"}</p>
             </div>
-          </section>
-          <section className="p-5 lg:p-7" aria-label="Measured audio metrics">
+          </>
+        }
+        secondary={
+          <>
             <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-mono text-xs uppercase text-studio-white">Measured Audio</h3>
-              <span className="rounded-sm border border-studio-line px-2 py-1 font-mono text-[10px] text-studio-steel">Requires audio DSP pass</span>
+              <h3 className="font-mono text-xs uppercase text-text-lcd">Measured Audio</h3>
+              <StatusPill>Requires audio DSP pass</StatusPill>
             </div>
-            <div className="divide-y divide-studio-line border-y border-studio-line">
+            <div className="divide-y divide-surface-border border-y border-surface-border">
               {[["Integrated LUFS", "LUFS-I"], ["Dynamic Range delta", "dB"], ["True Peak", "dBTP"]].map(([label, unit]) => (
                 <div key={label} className="flex items-center justify-between gap-4 py-5">
-                  <span className="text-xs text-studio-steel">{label}</span>
-                  <span className="font-mono text-xl tabular-nums text-studio-white">-- <span className="text-xs text-studio-steel">{unit}</span></span>
+                  <span className="text-xs text-text-muted-steel">{label}</span>
+                  <span className="font-mono text-xl tabular-nums text-text-lcd">-- <span className="text-xs text-text-muted-steel">{unit}</span></span>
                 </div>
               ))}
             </div>
-          </section>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <section aria-label="Sonic arrangement timeline">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
@@ -209,12 +211,13 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
         </div>
       </section>
 
-      <div className="border-l-2 border-studio-amber pl-5">
-        <div className="font-mono text-[10px] uppercase text-studio-amber">{section ? `${section.label} / ${formatTime(section.startSec)}–${formatTime(section.endSec)}` : "Track finding"}</div>
-        <p className="mt-2 text-lg font-medium leading-relaxed text-studio-white">{section?.note || result.phase1.theme}</p>
-        <Button type="button" variant="ghost" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)} className="mt-3 -ml-3 text-xs text-studio-steel hover:bg-studio-panel hover:text-studio-white">Why this? <ChevronDown className={`transition-transform ${expanded ? "rotate-180" : ""}`} /></Button>
-        {expanded && <p className="max-w-2xl border-t border-studio-line pt-4 text-sm leading-relaxed text-studio-steel">{section ? `AI-inferred arrangement: ${section.label} from ${formatTime(section.startSec)} to ${formatTime(section.endSec)}. ${audio?.productionNotes || result.phase1.producerNote}` : audio?.productionNotes || result.phase1.producerNote}</p>}
-      </div>
+      <FindingReveal
+        category={section ? `${section.label} / ${formatTime(section.startSec)}–${formatTime(section.endSec)}` : "Track finding"}
+        takeaway={section?.note || result.phase1.theme}
+        explanation={section ? `AI-inferred arrangement: ${section.label} from ${formatTime(section.startSec)} to ${formatTime(section.endSec)}. ${audio?.productionNotes || result.phase1.producerNote}` : audio?.productionNotes || result.phase1.producerNote}
+        expanded={expanded}
+        onExpandedChange={setExpanded}
+      />
     </div>
   );
 }
