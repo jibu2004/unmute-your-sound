@@ -98,7 +98,7 @@ function HookPage() {
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4 anim-fade-up">
           <div>
-            <div className="flex items-center gap-2 text-xs uppercase tracking-[0.25em]" style={{ color: "oklch(0.78 0.19 125)" }}>
+            <div className="flex items-center gap-2 text-xs uppercase tracking-[0.25em]" style={{ color: "var(--studio-amber" }}>
               <Sparkles className="h-3.5 w-3.5" /> Phase · Hook analysis
             </div>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight md:text-4xl">{trackName}</h1>
@@ -154,7 +154,7 @@ function HookPage() {
             <div className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground">Strongest hook</div>
             <blockquote
               className="mt-3 border-l-2 pl-4 text-2xl font-medium leading-snug text-foreground"
-              style={{ borderColor: "oklch(0.78 0.19 125)" }}
+              style={{ borderColor: "var(--studio-amber" }}
             >
               “{hook.hookLine}”
             </blockquote>
@@ -165,12 +165,12 @@ function HookPage() {
               <Zap className="h-3.5 w-3.5" /> Why it holds attention
             </div>
             <ul className="mt-4 space-y-3 text-sm">
-              <Reason value={Math.round(hook.hookScore)} label="Hook strength" color="oklch(0.78 0.19 125)" />
-              <Reason value={Math.round(hook.replayPotential)} label="Replay potential" color="oklch(0.69 0.18 145)" />
+              <Reason value={Math.round(hook.hookScore)} label="Hook strength" color="var(--studio-amber" />
+              <Reason value={Math.round(hook.replayPotential)} label="Replay potential" color="var(--studio-cyan" />
               <Reason
                 value={Math.round(((hook.endSec - hook.startSec) / Math.max(fallbackDuration, 1)) * 100)}
                 label="Share of track"
-                color="oklch(0.55 0.24 295)"
+                color="var(--studio-steel"
               />
             </ul>
           </div>
@@ -193,9 +193,9 @@ function Stat({
 }) {
   const color =
     accent === "primary"
-      ? "oklch(0.69 0.18 145)"
+      ? "var(--studio-cyan"
       : accent === "highlight"
-        ? "oklch(0.78 0.19 125)"
+        ? "var(--studio-amber"
         : undefined;
   return (
     <div className="rounded-xl border border-border/60 bg-card/60 p-4">

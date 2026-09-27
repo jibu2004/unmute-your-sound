@@ -58,41 +58,7 @@
 :root {
   --radius: 0.75rem;
 
-  /* Base dark studio palette */
-  --background: oklch(0.16 0.012 260);   /* #0D0F14 */
-  --foreground: oklch(0.96 0.005 250);   /* #F3F4F6 */
-  --surface: oklch(0.20 0.013 260);      /* #161922 */
-  --card: oklch(0.235 0.014 260);        /* #1D212C */
-  --card-foreground: oklch(0.96 0.005 250);
-
-  /* Primary — Spotify Green #1DB954 */
-  --primary: oklch(0.69 0.18 145);
-  --primary-foreground: oklch(0.13 0.01 260);
-
-  --secondary: oklch(0.27 0.015 260);
-  --secondary-foreground: oklch(0.96 0.005 250);
-
-  --muted: oklch(0.24 0.013 260);
-  --muted-foreground: oklch(0.71 0.012 260);  /* #9CA3AF */
-
-  --accent: oklch(0.27 0.015 260);
-  --accent-foreground: oklch(0.96 0.005 250);
-
-  /* Insight — Violet #7C3AED */
-  --insight: oklch(0.55 0.24 295);
-  --insight-foreground: oklch(0.98 0.005 250);
-
-  /* Highlight — Lime #84CC16 */
-  --highlight: oklch(0.78 0.19 125);
-  --highlight-foreground: oklch(0.16 0.012 260);
-
-  --destructive: oklch(0.6 0.22 25);
-  --destructive-foreground: oklch(0.98 0.005 250);
-
-  --border: oklch(1 0 0 / 8%);
-  --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.69 0.18 145);
-  /* Precision studio readouts: Phase 1 instrument language. */
+  /* Studio Hardware roles — the existing semantic utilities inherit these everywhere. */
   --studio-canvas: #0a0a0c;
   --studio-panel: #14151b;
   --studio-line: #22232b;
@@ -101,12 +67,35 @@
   --studio-cyan: #00e5ff;
   --studio-white: #f4f4f5;
   --studio-steel: #94a3b8;
+
+  --background: var(--studio-canvas);
+  --foreground: var(--studio-white);
+  --surface: var(--studio-panel);
+  --card: var(--studio-panel);
+  --card-foreground: var(--studio-white);
+  --primary: var(--studio-cyan);
+  --primary-foreground: var(--studio-canvas);
+  --secondary: var(--studio-line);
+  --secondary-foreground: var(--studio-white);
+  --muted: var(--studio-line);
+  --muted-foreground: var(--studio-steel);
+  --accent: var(--studio-line);
+  --accent-foreground: var(--studio-white);
+  --insight: var(--studio-steel);
+  --insight-foreground: var(--studio-white);
+  --highlight: var(--studio-amber);
+  --highlight-foreground: var(--studio-canvas);
+  --destructive: var(--studio-alert);
+  --destructive-foreground: var(--studio-white);
+  --border: var(--studio-line);
+  --input: var(--studio-line);
+  --ring: var(--studio-cyan);
 }
 
 .dark {
   /* Same — app is dark by default */
-  --background: oklch(0.16 0.012 260);
-  --foreground: oklch(0.96 0.005 250);
+  --background: var(--studio-canvas);
+  --foreground: var(--studio-white);
 }
 
 @layer base {
@@ -120,9 +109,6 @@
   }
 
   body {
-    background-image:
-      radial-gradient(ellipse 80% 50% at 50% -10%, oklch(0.69 0.18 145 / 0.06), transparent),
-      radial-gradient(ellipse 60% 40% at 90% 110%, oklch(0.55 0.24 295 / 0.05), transparent);
     min-height: 100vh;
   }
 
@@ -133,16 +119,12 @@
 
 @layer utilities {
   .glass-card {
-    background: linear-gradient(180deg, oklch(0.235 0.014 260 / 0.9), oklch(0.20 0.013 260 / 0.9));
-    border: 1px solid oklch(1 0 0 / 0.06);
-    box-shadow: 0 1px 0 oklch(1 0 0 / 0.04) inset, 0 8px 24px -12px oklch(0 0 0 / 0.6);
+    background: var(--studio-panel);
+    border: 1px solid var(--studio-line);
   }
 
   .text-gradient-insight {
-    background: linear-gradient(135deg, oklch(0.96 0.005 250), oklch(0.65 0.22 295));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--studio-cyan);
   }
 
   @keyframes pulse-bar {

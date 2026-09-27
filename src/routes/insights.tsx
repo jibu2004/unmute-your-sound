@@ -167,7 +167,7 @@ function Insights() {
                       <span
                         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ring-1 transition ${
                           isActive
-                            ? active.key === "processing" ? "bg-studio-cyan/10 ring-studio-cyan/30 text-studio-cyan" : `bg-${p.tone}/15 ring-${p.tone}/30 text-${p.tone}`
+                            ? active.key === "processing" ? "bg-studio-cyan/10 ring-studio-cyan/30 text-studio-cyan" : p.tone === "highlight" ? "bg-highlight/15 ring-highlight/30 text-highlight" : p.tone === "insight" ? "bg-insight/15 ring-insight/30 text-insight" : "bg-primary/15 ring-primary/30 text-primary"
                             : isDone
                               ? "bg-primary/10 ring-primary/20 text-primary"
                               : "bg-muted ring-border text-muted-foreground"
@@ -465,7 +465,7 @@ function ImprovementsPhase({ result }: { result: FullAnalysis }) {
         {improvements.map((imp, i) => {
           const tone =
             imp.priority === "high"
-              ? "text-destructive bg-destructive/10 ring-destructive/20"
+              ? "text-highlight bg-highlight/10 ring-highlight/20"
               : imp.priority === "medium"
                 ? "text-highlight bg-highlight/10 ring-highlight/20"
                 : "text-insight bg-insight/10 ring-insight/20";
