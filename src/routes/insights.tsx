@@ -19,8 +19,9 @@ import {
 import { AppHeader } from "@/components/AppHeader";
 import type { FullAnalysis } from "@/lib/analysis-types";
 import type { AudioMetrics } from "@/lib/analysis.server";
-import { getAnalysisResult, getLatestAnalysis, getTrackAudioUrl } from "@/lib/analysis.functions";
+import { getAnalysisResult, getLatestAnalysis, getTrackAudioUrl, type StoredAnalysis } from "@/lib/analysis.functions";
 import { TrackScrubber } from "@/components/TrackScrubber";
+import { InsightsReview } from "@/components/InsightsReview";
 
 type Stored = {
   input: { trackName: string; genre?: string; language?: string; mood?: string; intention?: string };
@@ -28,6 +29,7 @@ type Stored = {
   audio?: AudioMetrics | null;
   trackId: string | null;
   durationSeconds: number | null;
+  report: StoredAnalysis;
 };
 
 const PHASES = [
@@ -91,6 +93,7 @@ function Insights() {
           audio: stored.audio,
           trackId: stored.trackId,
           durationSeconds: stored.durationSeconds ?? null,
+          report: stored,
         });
       } catch {
         if (active) setMissing(true);
@@ -112,7 +115,7 @@ function Insights() {
         <main className="mx-auto max-w-2xl px-6 py-20 text-center">
           <h1 className="text-2xl font-semibold">No analysis yet</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Upload a track and paste lyrics to begin a multi-phase analysis.
+             Upload a track to begin an audio-first analysis.
           </p>
           <button
             onClick={() => navigate({ to: "/upload" })}
@@ -187,6 +190,11 @@ function Insights() {
           {/* Content */}
           <section className="anim-fade-up" key={active.key}>
             {active.key === "processing" && <ProcessingPhase result={result} input={input} audio={data.audio} />}
+            {active.key === "processing" && <InsightsReview data={data.report} onUpdated={(updated) => setData({
+              input: { trackName: updated.trackTitle, genre: updated.genre ?? undefined },
+              result: updated.result, audio: updated.audio, trackId: updated.trackId,
+              durationSeconds: updated.durationSeconds, report: updated,
+            })} />}
             {active.key === "hook" && (
               <HookPhase
                 result={result}
@@ -255,7 +263,7 @@ function ProcessingPhase({
         tone="insight"
         chip="Phase 1"
         title="Creative & Lyrical Breakdown"
-        subtitle="What your track is saying — grounded in your lyrics and intention."
+        subtitle="What the recording reveals about your sound."
       />
 
       {audio && (
@@ -319,7 +327,7 @@ function ProcessingPhase({
               <AlertTriangle className="h-4 w-4 text-highlight" />
             )}
             <span>
-              {input.genre || "—"} · {phase1.genreReading.aligned ? "Aligned" : "Drift detected"}
+              {input.genre ? `${input.genre} · ${phase1.genreReading.aligned ? "Aligned" : "Drift detected"}` : "AI genre reading"}
             </span>
           </div>
           <Body muted>{phase1.genreReading.verdict}</Body>
@@ -348,7 +356,7 @@ function ProcessingPhase({
                     key={i}
                     className="rounded-md border border-border bg-surface/40 px-3 py-2 text-sm italic text-foreground/90"
                   >
-                    “{h}”
+                   {h}
                   </li>
                 ))}
               </ul>
@@ -458,7 +466,7 @@ function HookPhase({
 
         <div className="mt-5 rounded-xl border border-highlight/25 bg-highlight/5 p-4">
           <Label>Hook line</Label>
-          <p className="mt-1 text-base italic text-foreground/90">“{hook.hookLine}”</p>
+           <p className="mt-1 text-base italic text-foreground/90">{hook.hookLine}</p>
         </div>
       </Card>
 

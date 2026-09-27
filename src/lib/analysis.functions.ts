@@ -13,6 +13,12 @@ export type StoredAnalysis = {
   trackTitle: string;
   artistName: string | null;
   genre: string | null;
+  artistIntention: string | null;
+  releaseGoal: string | null;
+  lyrics: string | null;
+  targetAudience: string | null;
+  targetPlatforms: string[] | null;
+  referenceTracks: string | null;
   audioAnalyzed: boolean;
   durationSeconds: number | null;
   result: FullAnalysis;
@@ -91,18 +97,12 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
 
       await stage("listening", 28, 3, "Listening");
 
-      let audio: AudioMetrics | null = null;
-      if (buffer.byteLength <= MAX_AI_AUDIO_BYTES) {
-        try {
-          audio = await listenToAudio(
-            apiKey,
-            { buffer, mimeType: track.mime_type, filename: track.original_filename },
-            trackContext,
-          );
-        } catch (err) {
-          console.error("Audio listening pass failed, falling back to metadata analysis", err);
-        }
-      }
+      if (buffer.byteLength > MAX_AI_AUDIO_BYTES) throw new Error("Audio-first analysis supports files up to 20 MB. Please upload a smaller file.");
+      const audio = await listenToAudio(
+        apiKey,
+        { buffer, mimeType: track.mime_type, filename: track.original_filename },
+        trackContext,
+      );
 
       await stage("interpreting", 62, 4, "Interpreting");
       const result = await interpretTrack(apiKey, trackContext, audio);
@@ -154,14 +154,18 @@ export const getAnalysisResult = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { data: row, error } = await supabase
       .from("analysis_results")
-      .select("job_id, track_id, result, audio, audio_analyzed, tracks(title, artist_name, genre, duration_seconds)")
+      .select("job_id, track_id, result, audio, audio_analyzed, tracks(title, artist_name, genre, duration_seconds, artist_intention, release_goal, lyrics, target_audience, target_platforms, reference_tracks)")
       .eq("job_id", data.jobId)
       .eq("user_id", userId)
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!row) throw new Error("No analysis found for this job yet.");
 
-    const track = (row as unknown as { tracks: { title: string; artist_name: string | null; genre: string | null; duration_seconds: number | null } | null }).tracks;
+    const track = (row as unknown as { tracks: {
+      title: string; artist_name: string | null; genre: string | null; duration_seconds: number | null;
+      artist_intention: string | null; release_goal: string | null; lyrics: string | null;
+      target_audience: string | null; target_platforms: string[] | null; reference_tracks: string | null;
+    } | null }).tracks;
 
     return {
       jobId: row.job_id,
@@ -169,10 +173,81 @@ export const getAnalysisResult = createServerFn({ method: "POST" })
       trackTitle: track?.title ?? "Untitled track",
       artistName: track?.artist_name ?? null,
       genre: track?.genre ?? null,
+      artistIntention: track?.artist_intention ?? null,
+      releaseGoal: track?.release_goal ?? null,
+      lyrics: track?.lyrics ?? null,
+      targetAudience: track?.target_audience ?? null,
+      targetPlatforms: track?.target_platforms ?? null,
+      referenceTracks: track?.reference_tracks ?? null,
       durationSeconds: track?.duration_seconds ?? null,
       audioAnalyzed: row.audio_analyzed,
       result: row.result as unknown as FullAnalysis,
       audio: (row.audio ?? null) as unknown as AudioMetrics | null,
+    };
+  });
+
+const refinementInput = z.object({
+  jobId: z.string().uuid(),
+  artistName: z.string().max(120),
+  genre: z.string().max(120),
+  targetAudience: z.string().max(300),
+  targetPlatforms: z.array(z.enum(["Spotify", "TikTok", "YouTube", "Instagram", "Apple Music", "SoundCloud"])).max(6),
+  releaseGoal: z.string().max(1000),
+  referenceTracks: z.string().max(1000),
+  lyrics: z.string().max(12000),
+  artistIntention: z.string().max(1000),
+});
+
+export const refineAnalysis = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => refinementInput.parse(data))
+  .handler(async ({ data, context }): Promise<StoredAnalysis> => {
+    const { supabase, userId } = context;
+    const { data: row, error } = await supabase.from("analysis_results")
+      .select("job_id, track_id, audio, audio_analyzed, tracks(*)")
+      .eq("job_id", data.jobId).eq("user_id", userId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!row || !row.tracks) throw new Error("Analysis not found.");
+    const track = row.tracks;
+    if (track.user_id !== userId || !row.audio_analyzed || !row.audio) {
+      throw new Error("This track needs an audio analysis before it can be refined.");
+    }
+    const apiKey = process.env["LOVABLE_API_KEY"];
+    if (!apiKey) throw new Error("AI is not configured for this project.");
+    const details = {
+      artist_name: data.artistName.trim() || null,
+      genre: data.genre.trim() || null,
+      target_audience: data.targetAudience.trim() || null,
+      target_platforms: data.targetPlatforms.length ? data.targetPlatforms : null,
+      release_goal: data.releaseGoal.trim() || null,
+      reference_tracks: data.referenceTracks.trim() || null,
+      lyrics: data.lyrics.trim() || null,
+      artist_intention: data.artistIntention.trim() || null,
+    };
+    const { interpretTrack } = await import("./analysis.server");
+    const audio = row.audio as unknown as AudioMetrics;
+    const result = await interpretTrack(apiKey, {
+      title: track.title,
+      artistName: details.artist_name, genre: details.genre,
+      targetAudience: details.target_audience, targetPlatforms: details.target_platforms,
+      releaseGoal: details.release_goal, referenceTracks: details.reference_tracks,
+      lyrics: details.lyrics, artistIntention: details.artist_intention,
+      durationSeconds: track.duration_seconds,
+    }, audio);
+    const { error: trackError } = await supabase.from("tracks").update(details)
+      .eq("id", track.id).eq("user_id", userId);
+    if (trackError) throw new Error(trackError.message);
+    const { error: resultError } = await supabase.from("analysis_results")
+      .update({ result: result as unknown as Json })
+      .eq("job_id", data.jobId).eq("user_id", userId);
+    if (resultError) throw new Error(resultError.message);
+    return {
+      jobId: data.jobId, trackId: track.id, trackTitle: track.title,
+      artistName: details.artist_name, genre: details.genre,
+      artistIntention: details.artist_intention, releaseGoal: details.release_goal,
+      lyrics: details.lyrics, targetAudience: details.target_audience,
+      targetPlatforms: details.target_platforms, referenceTracks: details.reference_tracks,
+      durationSeconds: track.duration_seconds, audioAnalyzed: true, audio, result,
     };
   });
 

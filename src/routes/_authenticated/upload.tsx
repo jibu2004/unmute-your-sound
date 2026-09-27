@@ -5,6 +5,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { saveAudioFile } from "@/lib/audio-store";
 import { supabase } from "@/integrations/supabase/client";
 import { runAnalysisJob } from "@/lib/analysis.functions";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/upload")({
   head: () => ({
@@ -20,9 +21,8 @@ export const Route = createFileRoute("/_authenticated/upload")({
   component: UploadPage,
 });
 
-const MAX_BYTES = 50 * 1024 * 1024;
+const MAX_BYTES = 20 * 1024 * 1024;
 const ALLOWED = ["audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave", "audio/mp4", "audio/x-m4a", "audio/m4a"];
-const PLATFORMS = ["Spotify", "TikTok", "YouTube", "Instagram", "Apple Music", "SoundCloud"];
 
 function extensionOf(file: File) {
   const fromName = file.name.split(".").pop()?.toLowerCase();
@@ -51,14 +51,6 @@ function UploadPage() {
   const [drag, setDrag] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
-  const [artistName, setArtistName] = useState("");
-  const [genre, setGenre] = useState("");
-  const [audience, setAudience] = useState("");
-  const [platforms, setPlatforms] = useState<string[]>([]);
-  const [releaseGoal, setReleaseGoal] = useState("");
-  const [references, setReferences] = useState("");
-  const [lyrics, setLyrics] = useState("");
-  const [intention, setIntention] = useState("");
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -74,15 +66,11 @@ function UploadPage() {
       return;
     }
     if (f.size > MAX_BYTES) {
-      setError("That file is larger than 50 MB.");
+      setError("For audio-first analysis, choose a file under 20 MB. Larger files cannot be heard by the analysis yet.");
       return;
     }
     setFile(f);
     if (!title) setTitle(f.name.replace(/\.[^.]+$/, ""));
-  }
-
-  function togglePlatform(p: string) {
-    setPlatforms((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]));
   }
 
   const ready = Boolean(file && title.trim() && consent);
@@ -106,14 +94,6 @@ function UploadPage() {
         .insert({
           user_id: userId,
           title: title.trim(),
-          artist_name: artistName.trim() || null,
-          genre: genre.trim() || null,
-          target_audience: audience.trim() || null,
-          target_platforms: platforms.length ? platforms : null,
-          release_goal: releaseGoal.trim() || null,
-          reference_tracks: references.trim() || null,
-          lyrics: lyrics.trim() || null,
-          artist_intention: intention.trim() || null,
           status: "uploaded",
         })
         .select("id")
@@ -192,7 +172,7 @@ function UploadPage() {
           <div className="text-xs uppercase tracking-wider text-muted-foreground">New analysis</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Upload your track</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            MP3, WAV or M4A up to 50 MB. Your audio is stored privately — only you can access it.
+            Add your audio and a title. UNMUTE listens first; you can shape the findings afterward. MP3, WAV or M4A, up to 20 MB.
           </p>
         </div>
 
@@ -218,15 +198,19 @@ function UploadPage() {
               <div className="text-left">
                 <div className="font-medium">{file.name}</div>
                 <div className="text-xs text-muted-foreground">
-                  {(file.size / (1024 * 1024)).toFixed(1)} MB · fill details below
+                  {(file.size / (1024 * 1024)).toFixed(1)} MB · ready to analyze
                 </div>
               </div>
-              <button
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Remove selected audio"
                 onClick={(e) => { e.stopPropagation(); setFile(null); }}
-                className="ml-2 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="ml-2 text-muted-foreground"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
           ) : (
             <>
@@ -234,93 +218,13 @@ function UploadPage() {
                 <UploadIcon className="h-6 w-6 text-primary" />
               </div>
               <div className="mt-4 text-base font-medium">Drag & drop your track</div>
-              <div className="mt-1 text-sm text-muted-foreground">or click to browse · MP3, WAV, M4A · max 50 MB</div>
+              <div className="mt-1 text-sm text-muted-foreground">or click to browse · MP3, WAV, M4A · max 20 MB</div>
             </>
           )}
         </div>
 
-        <section className="mt-8 grid gap-4 md:grid-cols-2">
+        <section className="mt-8">
           <Field label="Track title *" value={title} onChange={setTitle} placeholder="e.g. Tungsten Nights" />
-          <Field label="Artist name" value={artistName} onChange={setArtistName} placeholder="e.g. NOVA" />
-          <Field label="Genre" value={genre} onChange={setGenre} placeholder="e.g. Lo-fi, Alt R&B" />
-          <Field label="Target audience" value={audience} onChange={setAudience} placeholder="e.g. late-night listeners, 18–28" />
-
-          <div className="md:col-span-2">
-            <label className="mb-1.5 block text-xs uppercase tracking-wider text-muted-foreground">
-              Target platforms
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {PLATFORMS.map((p) => {
-                const on = platforms.includes(p);
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => togglePlatform(p)}
-                    className={`rounded-full border px-3 py-1.5 text-xs transition ${
-                      on
-                        ? "border-primary/50 bg-primary/10 text-primary"
-                        : "border-border bg-card text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {p}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="mb-1.5 block text-xs uppercase tracking-wider text-muted-foreground">
-              Release goal
-            </label>
-            <textarea
-              value={releaseGoal}
-              onChange={(e) => setReleaseGoal(e.target.value)}
-              rows={3}
-              placeholder="What do you want this release to achieve?"
-              className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="mb-1.5 block text-xs uppercase tracking-wider text-muted-foreground">
-              Lyrics / hook lines
-            </label>
-            <textarea
-              value={lyrics}
-              onChange={(e) => setLyrics(e.target.value)}
-              rows={6}
-              placeholder="Paste your lyrics so the analysis can quote them verbatim (optional — the AI still listens to the audio)"
-              className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="mb-1.5 block text-xs uppercase tracking-wider text-muted-foreground">
-              Artist intention
-            </label>
-            <textarea
-              value={intention}
-              onChange={(e) => setIntention(e.target.value)}
-              rows={2}
-              placeholder="What should this track make people feel or do?"
-              className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="mb-1.5 block text-xs uppercase tracking-wider text-muted-foreground">
-              Reference artists / tracks
-            </label>
-            <textarea
-              value={references}
-              onChange={(e) => setReferences(e.target.value)}
-              rows={2}
-              placeholder="Sonic references that place your track"
-              className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
-            />
-          </div>
         </section>
 
         <label className="mt-6 flex items-start gap-3 rounded-md border border-border bg-card/60 p-4 text-sm">
@@ -344,13 +248,13 @@ function UploadPage() {
 
         <div className="mt-8 flex items-center justify-end gap-4">
           {stageLabel && <span className="text-xs text-muted-foreground">{stageLabel}</span>}
-          <button
+          <Button
             onClick={submit}
             disabled={!ready || busy}
-            className="rounded-md bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+            className="px-6"
           >
             {busy ? "Uploading…" : "Start analysis"}
-          </button>
+          </Button>
         </div>
       </main>
     </div>
