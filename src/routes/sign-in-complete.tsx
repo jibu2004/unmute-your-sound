@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Logo } from "@/components/Logo";
 import { signedInDestination } from "@/lib/sign-in-flow";
 
-export const Route = createFileRoute("/auth/callback")({
+export const Route = createFileRoute("/sign-in-complete")({
   head: () => ({ meta: [
     { title: "Finishing sign in — UNMUTE" },
     { name: "description", content: "Securely finishing your UNMUTE sign in." },
