@@ -8,3 +8,4 @@
 - [x] Polish Phase 1 with full-width labelled sections, audio-derived waveform, and honest energy readout.
 - [x] Prepare Phase 2 Hook Analysis direction using the same studio HUD language; do not build Phase 2 yet.
 - [x] Extract Phase 1 studio tokens and reusable diagnostic, finding, and status components; verify layout and interactions.
+- [ ] Finish Studio Hardware extraction with alert token and shared waveform timeline; verify Phase 1 appearance and playback without redesigning Phase 2.

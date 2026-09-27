@@ -47,6 +47,7 @@
   --color-surface-border: var(--studio-line);
   --color-accent-cyan: var(--studio-cyan);
   --color-accent-amber: var(--studio-amber);
+  --color-accent-alert: var(--studio-alert);
   --color-text-lcd: var(--studio-white);
   --color-text-muted-steel: var(--studio-steel);
 
@@ -96,6 +97,7 @@
   --studio-panel: #14151b;
   --studio-line: #22232b;
   --studio-amber: #ff9e0b;
+  --studio-alert: #ef4444;
   --studio-cyan: #00e5ff;
   --studio-white: #f4f4f5;
   --studio-steel: #94a3b8;
