@@ -42,6 +42,13 @@
   --color-studio-cyan: var(--studio-cyan);
   --color-studio-white: var(--studio-white);
   --color-studio-steel: var(--studio-steel);
+  --color-surface-base: var(--studio-canvas);
+  --color-surface-panel: var(--studio-panel);
+  --color-surface-border: var(--studio-line);
+  --color-accent-cyan: var(--studio-cyan);
+  --color-accent-amber: var(--studio-amber);
+  --color-text-lcd: var(--studio-white);
+  --color-text-muted-steel: var(--studio-steel);
 
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
