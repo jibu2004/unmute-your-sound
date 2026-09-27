@@ -204,7 +204,6 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
             ))}
             <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-studio-cyan" style={{ left: `${Math.min(100, time / timelineEnd * 100)}%` }} />
             {sections.length === 0 && <div className="flex h-full items-center px-4 text-xs text-studio-steel">No arrangement sections were returned for this track.</div>}
-          </div>
            </div>
           <p className="mt-3 font-mono text-[10px] uppercase text-studio-steel">Amber = inferred section boundary <span className="mx-2">/</span> Cyan = audio playhead</p>
         </div>
