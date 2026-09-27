@@ -23,6 +23,8 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [waveform, setWaveform] = useState<number[]>([]);
 
   const sections = useMemo(() => (audio?.sections ?? [])
     .filter((s) => Number.isFinite(s.startSec) && Number.isFinite(s.endSec) && s.endSec > s.startSec)
@@ -46,8 +48,42 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
     return () => { active = false; };
   }, [trackId]);
 
+  useEffect(() => {
+    if (!url) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    let context: AudioContext | undefined;
+    (async () => {
+      try {
+        const response = await fetch(url, { signal: controller.signal });
+        if (!response.ok) return;
+        context = new AudioContext();
+        const decoded = await context.decodeAudioData(await response.arrayBuffer());
+        const channel = decoded.getChannelData(0);
+        const count = 180;
+        const values = Array.from({ length: count }, (_, i) => {
+          const from = Math.floor(i * channel.length / count);
+          const to = Math.floor((i + 1) * channel.length / count);
+          const stride = Math.max(1, Math.floor((to - from) / 120));
+          let peak = 0;
+          for (let j = from; j < to; j += stride) peak = Math.max(peak, Math.abs(channel[j]));
+          return peak;
+        });
+        if (!cancelled) setWaveform(values);
+      } catch {
+        if (!cancelled) setWaveform([]);
+      } finally {
+        void context?.close();
+      }
+    })();
+    return () => { cancelled = true; controller.abort(); void context?.close(); };
+  }, [url]);
+
   const activeIndex = sections.findIndex((s) => time >= s.startSec && time < s.endSec);
   const section = sections[activeIndex] ?? null;
+  const previewSection = sections[hovered ?? activeIndex] ?? null;
+  // A legacy value of 1 is ambiguous (a fractional scale or 1/100). Do not relabel it as 82/100.
+  const energy = audio?.energy != null && Number.isInteger(audio.energy) && audio.energy >= 2 && audio.energy <= 100 ? audio.energy : null;
 
   function seek(t: number) {
     const el = player.current;
@@ -77,7 +113,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
   const inferred = [
     { label: "BPM", value: audio?.bpm != null && Number.isFinite(audio.bpm) ? String(Math.round(audio.bpm)) : "--" },
     { label: "Key", value: audio?.musicalKey || "--" },
-    { label: "Energy", value: audio?.energy != null && Number.isFinite(audio.energy) ? `${Math.round(audio.energy)} / 100` : "--" },
+    { label: "Energy", value: energy != null ? `${energy} / 100` : "--", meter: energy },
     { label: "Mood", value: result.phase1.moodSignature?.join(" · ") || "--" },
   ];
 
@@ -106,6 +142,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
                 <div key={item.label} className="min-h-24 bg-studio-panel p-4">
                   <div className="font-mono text-[10px] uppercase text-studio-steel">{item.label}</div>
                   <div className="mt-3 break-words font-mono text-lg leading-snug text-studio-white md:text-xl">{item.value}</div>
+                   {item.label === "Energy" && <><div role="meter" aria-label="AI-inferred energy" aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.meter ?? undefined} aria-valuetext={item.meter == null ? "Unscored" : `${item.meter} out of 100`} className="mt-3 h-1 overflow-hidden bg-studio-line"><div className="h-full bg-studio-cyan" style={{ width: `${item.meter ?? 0}%` }} /></div>{item.meter == null && <span className="mt-1 block font-mono text-[10px] text-studio-steel">AI estimate needs review</span>}</>}
                 </div>
               ))}
             </div>
@@ -145,25 +182,29 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
           </div>
           {audioError && <p role="alert" className="mb-3 text-xs text-studio-amber">{audioError}</p>}
           {!url && !audioError && <p className="mb-3 text-xs text-studio-steel">{loading ? "Loading audio…" : "Audio is unavailable for this report."}</p>}
-           <div className="overflow-x-auto" aria-label="Scroll arrangement sections">
-           <div className="min-w-[900px]">
+           <div className="flex min-h-10 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-studio-line py-2 font-mono text-xs" aria-live="polite">
+             <span className="text-studio-white">{previewSection?.label ?? "Arrangement"}</span>
+             <span className="text-studio-amber">{previewSection ? `${formatTime(previewSection.startSec)}–${formatTime(previewSection.endSec)}` : "Select a section"}</span>
+           </div>
            <div className="relative h-6 border-b border-studio-line font-mono text-[10px] tabular-nums text-studio-steel">
              {[0, 0.25, 0.5, 0.75, 1].map((part) => (
                <span key={part} className="absolute bottom-1 -translate-x-1/2 first:translate-x-0 last:-translate-x-full" style={{ left: `${part * 100}%` }}>{formatTime(part * timelineEnd)}</span>
              ))}
            </div>
            <div className="relative mt-3 h-24 overflow-hidden border border-studio-line bg-studio-canvas md:h-28">
+             {waveform.length > 0 && <svg className="pointer-events-none absolute inset-0 h-full w-full text-studio-steel/35" viewBox="0 0 900 100" preserveAspectRatio="none" aria-label="Waveform sampled from the uploaded audio" role="img">
+               {waveform.map((peak, i) => <rect key={i} x={i * 5 + 1} y={50 - Math.max(2, peak * 42)} width="2.5" height={Math.max(4, peak * 84)} fill={i / waveform.length <= time / timelineEnd ? "var(--studio-cyan)" : "currentColor"} />)}
+             </svg>}
             {sections.map((s, i) => (
-              <Button key={`${s.startSec}-${i}`} type="button" variant="ghost" title={`Play ${s.label} at ${formatTime(s.startSec)}`} aria-label={`Play ${s.label} at ${formatTime(s.startSec)}`} aria-pressed={activeIndex === i} onClick={() => selectSection(i)}
-                className={`absolute top-0 h-full min-w-0 flex-col items-start justify-center overflow-hidden rounded-none border-l border-studio-amber/60 px-1 text-left font-mono text-[10px] hover:bg-studio-cyan/10 md:px-3 ${activeIndex === i ? "bg-studio-cyan/10 text-studio-white" : "text-studio-steel"}`}
+               <Button key={`${s.startSec}-${i}`} type="button" variant="ghost" title={`${s.label} · ${formatTime(s.startSec)}–${formatTime(s.endSec)}`} aria-label={`Play ${s.label} from ${formatTime(s.startSec)} to ${formatTime(s.endSec)}`} aria-pressed={activeIndex === i} onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)} onFocus={() => setHovered(i)} onBlur={() => setHovered(null)} onClick={() => selectSection(i)}
+                 className={`absolute top-0 h-full min-w-0 rounded-none border-l border-studio-amber/60 p-0 hover:bg-studio-cyan/10 focus-visible:z-10 focus-visible:ring-studio-cyan ${activeIndex === i ? "bg-studio-cyan/10" : "bg-transparent"}`}
                 style={{ left: `${Math.max(0, Math.min(100, s.startSec / timelineEnd * 100))}%`, width: `${Math.max(0, Math.min(timelineEnd, s.endSec) - Math.max(0, s.startSec)) / timelineEnd * 100}%` }}>
-                 <span className="w-full truncate text-xs">{s.label}</span><span className="mt-1 text-[10px]">{formatTime(s.startSec)}</span>
+                 <span className="sr-only">{s.label} · {formatTime(s.startSec)}–{formatTime(s.endSec)}</span>
               </Button>
             ))}
             <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-studio-cyan" style={{ left: `${Math.min(100, time / timelineEnd * 100)}%` }} />
             {sections.length === 0 && <div className="flex h-full items-center px-4 text-xs text-studio-steel">No arrangement sections were returned for this track.</div>}
           </div>
-           </div>
            </div>
           <p className="mt-3 font-mono text-[10px] uppercase text-studio-steel">Amber = inferred section boundary <span className="mx-2">/</span> Cyan = audio playhead</p>
         </div>
