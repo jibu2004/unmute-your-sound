@@ -145,12 +145,6 @@ function Insights() {
           </h1>
         </div>
 
-        {active.key === "processing" && <InsightsReview data={data.report} onUpdated={(updated) => setData({
-          input: { trackName: updated.trackTitle, genre: updated.genre ?? undefined },
-          result: updated.result, audio: updated.audio, trackId: updated.trackId,
-          durationSeconds: updated.durationSeconds, report: updated,
-        })} />}
-
         <div className="mt-8 grid gap-6 lg:grid-cols-[260px_1fr]">
           {/* Stepper */}
           <aside className="lg:sticky lg:top-20 lg:self-start">
@@ -196,6 +190,11 @@ function Insights() {
           {/* Content */}
           <section className="anim-fade-up" key={active.key}>
             {active.key === "processing" && <ProcessingPhase result={result} input={input} audio={data.audio} />}
+            {active.key === "processing" && <InsightsReview data={data.report} onUpdated={(updated) => setData({
+              input: { trackName: updated.trackTitle, genre: updated.genre ?? undefined },
+              result: updated.result, audio: updated.audio, trackId: updated.trackId,
+              durationSeconds: updated.durationSeconds, report: updated,
+            })} />}
             {active.key === "hook" && (
               <HookPhase
                 result={result}

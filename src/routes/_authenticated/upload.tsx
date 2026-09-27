@@ -5,6 +5,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { saveAudioFile } from "@/lib/audio-store";
 import { supabase } from "@/integrations/supabase/client";
 import { runAnalysisJob } from "@/lib/analysis.functions";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/upload")({
   head: () => ({
@@ -200,12 +201,16 @@ function UploadPage() {
                   {(file.size / (1024 * 1024)).toFixed(1)} MB · ready to analyze
                 </div>
               </div>
-              <button
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Remove selected audio"
                 onClick={(e) => { e.stopPropagation(); setFile(null); }}
-                className="ml-2 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="ml-2 text-muted-foreground"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
           ) : (
             <>
@@ -243,13 +248,13 @@ function UploadPage() {
 
         <div className="mt-8 flex items-center justify-end gap-4">
           {stageLabel && <span className="text-xs text-muted-foreground">{stageLabel}</span>}
-          <button
+          <Button
             onClick={submit}
             disabled={!ready || busy}
-            className="rounded-md bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+            className="px-6"
           >
             {busy ? "Uploading…" : "Start analysis"}
-          </button>
+          </Button>
         </div>
       </main>
     </div>
