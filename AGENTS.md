@@ -1,0 +1,2 @@
+- Keep sign-in completion on a public callback until the browser session is validated, because protected routes must not race session hydration.
+- Store conceptual-model completion in authenticated user metadata, because first-login progress must survive browser and device changes.

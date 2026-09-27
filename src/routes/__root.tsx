@@ -39,8 +39,6 @@ export const Route = createRootRoute({
       { name: "twitter:site", content: "@Lovable" },
       { name: "twitter:title", content: "UNMUTE — Music Intelligence Guidance System" },
       { name: "twitter:description", content: "AI-powered music intelligence for independent producers." },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/9459cce4-56cd-4c8f-aef1-eb994afcca84/id-preview-cb163249--bb4e85dc-2e73-4d9d-8f1e-2ba4bf63796f.lovable.app-1777811118219.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/9459cce4-56cd-4c8f-aef1-eb994afcca84/id-preview-cb163249--bb4e85dc-2e73-4d9d-8f1e-2ba4bf63796f.lovable.app-1777811118219.png" },
     ],
     links: [
       {

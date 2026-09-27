@@ -12,6 +12,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
+import { finishIntroduction } from "@/lib/sign-in-flow";
 
 export const Route = createFileRoute("/intro")({
   head: () => ({
@@ -22,6 +23,10 @@ export const Route = createFileRoute("/intro")({
         content:
           "A cinematic walkthrough of how UNMUTE's AI listens, analyzes, and guides music creators.",
       },
+      { property: "og:title", content: "How UNMUTE listens — UNMUTE" },
+      { property: "og:description", content: "A cinematic walkthrough of how UNMUTE listens, analyzes, and guides music creators." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: IntroExperience,
@@ -39,6 +44,8 @@ type Scene = {
 function IntroExperience() {
   const navigate = useNavigate();
   const [index, setIndex] = useState(0);
+  const [finishError, setFinishError] = useState<string | null>(null);
+  const [finishing, setFinishing] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const scenes: Scene[] = useMemo(
@@ -107,8 +114,21 @@ function IntroExperience() {
   const isLast = index === total - 1;
   const scene = scenes[index];
 
+  async function leave() {
+    if (finishing) return;
+    setFinishing(true);
+    setFinishError(null);
+    try {
+      await finishIntroduction();
+      navigate({ to: "/upload", replace: true });
+    } catch (error) {
+      setFinishError(error instanceof Error ? error.message : "Could not continue. Please try again.");
+      setFinishing(false);
+    }
+  }
+
   function next() {
-    if (isLast) navigate({ to: "/upload" });
+    if (isLast) void leave();
     else setIndex((i) => Math.min(i + 1, total - 1));
   }
   function prev() {
@@ -119,7 +139,7 @@ function IntroExperience() {
     function onKey(e: KeyboardEvent) {
       if (e.key === "ArrowRight" || e.key === "Enter") next();
       if (e.key === "ArrowLeft") prev();
-      if (e.key === "Escape") navigate({ to: "/upload" });
+      if (e.key === "Escape") void leave();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -137,7 +157,8 @@ function IntroExperience() {
       <header className="relative z-20 mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-6">
         <Logo />
         <button
-          onClick={() => navigate({ to: "/upload" })}
+          onClick={() => void leave()}
+          disabled={finishing}
           className="text-xs uppercase tracking-wider text-muted-foreground hover:text-foreground"
         >
           Skip intro
@@ -212,6 +233,7 @@ function IntroExperience() {
             </button>
             <button
               onClick={next}
+              disabled={finishing}
               className="group inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary/90"
             >
               {isLast ? "Upload your first track" : "Continue"}
@@ -221,6 +243,7 @@ function IntroExperience() {
               ← → to navigate · Esc to skip
             </span>
           </div>
+          {finishError && <p role="alert" className="mt-4 text-sm text-destructive">{finishError}</p>}
         </section>
       </main>
     </div>

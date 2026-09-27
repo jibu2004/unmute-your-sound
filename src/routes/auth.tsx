@@ -33,7 +33,7 @@ function AuthPage() {
   useEffect(() => {
     let active = true;
     supabase.auth.getSession().then(({ data }) => {
-      if (active && data.session) navigate({ to: "/dashboard", replace: true });
+      if (active && data.session) navigate({ to: "/sign-in-complete", replace: true });
     });
     return () => {
       active = false;
@@ -51,11 +51,11 @@ function AuthPage() {
     setBusy(true);
     try {
       const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin,
+        redirect_uri: `${window.location.origin}/sign-in-complete`,
       });
       if (result.error) throw result.error;
       if (result.redirected) return;
-      navigate({ to: "/dashboard", replace: true });
+      navigate({ to: "/sign-in-complete", replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Google sign-in failed.");
     } finally {
@@ -71,7 +71,7 @@ function AuthPage() {
     try {
       const { error } = await supabase.auth.signInWithOtp({
         email: email.trim(),
-        options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/dashboard` },
+        options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/sign-in-complete` },
       });
       if (error) throw error;
       setStep("code");
@@ -92,7 +92,7 @@ function AuthPage() {
     try {
       const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: "email" });
       if (error) throw error;
-      navigate({ to: "/dashboard", replace: true });
+      navigate({ to: "/sign-in-complete", replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "That code didn't work.");
     } finally {

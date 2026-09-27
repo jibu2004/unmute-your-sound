@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as SignInCompleteRouteImport } from './routes/sign-in-complete'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as IntroRouteImport } from './routes/intro'
 import { Route as InsightsRouteImport } from './routes/insights'
@@ -20,6 +21,11 @@ import { Route as AuthenticatedUploadRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedAnalysisJobIdRouteImport } from './routes/_authenticated/analysis.$jobId'
 
+const SignInCompleteRoute = SignInCompleteRouteImport.update({
+  id: '/sign-in-complete',
+  path: '/sign-in-complete',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OnboardingRoute = OnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
@@ -78,6 +84,7 @@ export interface FileRoutesByFullPath {
   '/insights': typeof InsightsRoute
   '/intro': typeof IntroRoute
   '/onboarding': typeof OnboardingRoute
+  '/sign-in-complete': typeof SignInCompleteRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/upload': typeof AuthenticatedUploadRoute
   '/analysis/$jobId': typeof AuthenticatedAnalysisJobIdRoute
@@ -89,6 +96,7 @@ export interface FileRoutesByTo {
   '/insights': typeof InsightsRoute
   '/intro': typeof IntroRoute
   '/onboarding': typeof OnboardingRoute
+  '/sign-in-complete': typeof SignInCompleteRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/upload': typeof AuthenticatedUploadRoute
   '/analysis/$jobId': typeof AuthenticatedAnalysisJobIdRoute
@@ -102,6 +110,7 @@ export interface FileRoutesById {
   '/insights': typeof InsightsRoute
   '/intro': typeof IntroRoute
   '/onboarding': typeof OnboardingRoute
+  '/sign-in-complete': typeof SignInCompleteRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/upload': typeof AuthenticatedUploadRoute
   '/_authenticated/analysis/$jobId': typeof AuthenticatedAnalysisJobIdRoute
@@ -115,6 +124,7 @@ export interface FileRouteTypes {
     | '/insights'
     | '/intro'
     | '/onboarding'
+    | '/sign-in-complete'
     | '/dashboard'
     | '/upload'
     | '/analysis/$jobId'
@@ -126,6 +136,7 @@ export interface FileRouteTypes {
     | '/insights'
     | '/intro'
     | '/onboarding'
+    | '/sign-in-complete'
     | '/dashboard'
     | '/upload'
     | '/analysis/$jobId'
@@ -138,6 +149,7 @@ export interface FileRouteTypes {
     | '/insights'
     | '/intro'
     | '/onboarding'
+    | '/sign-in-complete'
     | '/_authenticated/dashboard'
     | '/_authenticated/upload'
     | '/_authenticated/analysis/$jobId'
@@ -151,10 +163,18 @@ export interface RootRouteChildren {
   InsightsRoute: typeof InsightsRoute
   IntroRoute: typeof IntroRoute
   OnboardingRoute: typeof OnboardingRoute
+  SignInCompleteRoute: typeof SignInCompleteRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/sign-in-complete': {
+      id: '/sign-in-complete'
+      path: '/sign-in-complete'
+      fullPath: '/sign-in-complete'
+      preLoaderRoute: typeof SignInCompleteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/onboarding': {
       id: '/onboarding'
       path: '/onboarding'
@@ -251,6 +271,7 @@ const rootRouteChildren: RootRouteChildren = {
   InsightsRoute: InsightsRoute,
   IntroRoute: IntroRoute,
   OnboardingRoute: OnboardingRoute,
+  SignInCompleteRoute: SignInCompleteRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
