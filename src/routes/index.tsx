@@ -11,6 +11,10 @@ export const Route = createFileRoute("/")({
         content:
           "AI-powered music intelligence for independent producers. Upload a track and unlock its true potential.",
       },
+      { property: "og:title", content: "UNMUTE — Music Intelligence Guidance System" },
+      { property: "og:description", content: "AI-powered music intelligence for independent producers. Upload a track and unlock its true potential." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Landing,

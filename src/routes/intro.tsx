@@ -23,6 +23,10 @@ export const Route = createFileRoute("/intro")({
         content:
           "A cinematic walkthrough of how UNMUTE's AI listens, analyzes, and guides music creators.",
       },
+      { property: "og:title", content: "How UNMUTE listens — UNMUTE" },
+      { property: "og:description", content: "A cinematic walkthrough of how UNMUTE listens, analyzes, and guides music creators." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: IntroExperience,

@@ -8,6 +8,10 @@ export const Route = createFileRoute("/onboarding")({
     meta: [
       { title: "Quick setup — UNMUTE" },
       { name: "description", content: "Tell UNMUTE about your craft." },
+      { property: "og:title", content: "Quick setup — UNMUTE" },
+      { property: "og:description", content: "Tell UNMUTE about your craft." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Onboarding,

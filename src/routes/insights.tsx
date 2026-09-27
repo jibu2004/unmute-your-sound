@@ -56,6 +56,10 @@ export const Route = createFileRoute("/insights")({
     meta: [
       { title: "Insights — UNMUTE" },
       { name: "description", content: "Your track's full intelligence report." },
+      { property: "og:title", content: "Insights — UNMUTE" },
+      { property: "og:description", content: "Your track's full intelligence report." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Insights,
