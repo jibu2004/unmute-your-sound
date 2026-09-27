@@ -172,42 +172,42 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
 
       <section aria-label="Sonic arrangement timeline">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-          <div><h3 className="text-lg font-semibold">Sonic timeline</h3><p className="mt-1 text-xs text-studio-steel">Arrangement positions are AI-inferred; markers indicate section transitions, not measured transients.</p></div>
-          <span className="font-mono text-xs tabular-nums text-studio-steel">{formatTime(time)} / {formatTime(duration || timelineEnd)}</span>
+          <div><h3 className="text-lg font-semibold">Sonic timeline</h3><p className="mt-1 text-xs text-text-muted-steel">Arrangement positions are AI-inferred; markers indicate section transitions, not measured transients.</p></div>
+          <span className="font-mono text-xs tabular-nums text-text-muted-steel">{formatTime(time)} / {formatTime(duration || timelineEnd)}</span>
         </div>
-        <div className="rounded-md border border-studio-line bg-studio-panel p-4 md:p-6">
+        <div className="rounded-md border border-surface-border bg-surface-panel p-4 md:p-6">
           {url && <audio ref={player} src={url} preload="metadata" playsInline onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onError={() => setAudioError("Audio couldn't be loaded. Try reloading this report.")} />}
           <div className="mb-4 flex items-center gap-3">
-            <Button type="button" size="icon" title={playing ? "Pause" : "Play"} aria-label={playing ? "Pause" : "Play"} disabled={!url} onClick={() => { if (playing) player.current?.pause(); else void play(); }} className="h-10 w-10 shrink-0 bg-studio-cyan text-studio-canvas hover:bg-studio-cyan/80 disabled:opacity-40">{playing ? <Pause /> : <Play />}</Button>
-            <Button type="button" size="icon" variant="ghost" title={muted ? "Unmute" : "Mute"} aria-label={muted ? "Unmute" : "Mute"} disabled={!url} onClick={() => { setMuted((value) => { if (player.current) player.current.muted = !value; return !value; }); }} className="h-10 w-10 shrink-0 text-studio-steel hover:bg-studio-line hover:text-studio-white">{muted ? <VolumeX /> : <Volume2 />}</Button>
-            <input type="range" aria-label="Scrub audio" min={0} max={Math.max(1, duration || timelineEnd)} step={0.1} value={Math.min(time, duration || timelineEnd)} onChange={(e) => seek(Number(e.target.value))} className="min-w-0 flex-1 cursor-pointer accent-studio-cyan" />
+            <Button type="button" size="icon" title={playing ? "Pause" : "Play"} aria-label={playing ? "Pause" : "Play"} disabled={!url} onClick={() => { if (playing) player.current?.pause(); else void play(); }} className="h-10 w-10 shrink-0 bg-accent-cyan text-surface-base hover:bg-accent-cyan/80 disabled:opacity-40">{playing ? <Pause /> : <Play />}</Button>
+            <Button type="button" size="icon" variant="ghost" title={muted ? "Unmute" : "Mute"} aria-label={muted ? "Unmute" : "Mute"} disabled={!url} onClick={() => { setMuted((value) => { if (player.current) player.current.muted = !value; return !value; }); }} className="h-10 w-10 shrink-0 text-text-muted-steel hover:bg-surface-border hover:text-text-lcd">{muted ? <VolumeX /> : <Volume2 />}</Button>
+            <input type="range" aria-label="Scrub audio" min={0} max={Math.max(1, duration || timelineEnd)} step={0.1} value={Math.min(time, duration || timelineEnd)} onChange={(e) => seek(Number(e.target.value))} className="min-w-0 flex-1 cursor-pointer accent-accent-cyan" />
           </div>
-          {audioError && <p role="alert" className="mb-3 text-xs text-studio-amber">{audioError}</p>}
-          {!url && !audioError && <p className="mb-3 text-xs text-studio-steel">{loading ? "Loading audio…" : "Audio is unavailable for this report."}</p>}
-           <div className="flex min-h-10 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-studio-line py-2 font-mono text-xs" aria-live="polite">
-             <span className="text-studio-white">{previewSection?.label ?? "Arrangement"}</span>
-             <span className="text-studio-amber">{previewSection ? `${formatTime(previewSection.startSec)}–${formatTime(previewSection.endSec)}` : "Select a section"}</span>
+          {audioError && <p role="alert" className="mb-3 text-xs text-accent-amber">{audioError}</p>}
+          {!url && !audioError && <p className="mb-3 text-xs text-text-muted-steel">{loading ? "Loading audio…" : "Audio is unavailable for this report."}</p>}
+           <div className="flex min-h-10 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-surface-border py-2 font-mono text-xs" aria-live="polite">
+             <span className="text-text-lcd">{previewSection?.label ?? "Arrangement"}</span>
+             <span className="text-accent-amber">{previewSection ? `${formatTime(previewSection.startSec)}–${formatTime(previewSection.endSec)}` : "Select a section"}</span>
            </div>
-           <div className="relative h-6 border-b border-studio-line font-mono text-[10px] tabular-nums text-studio-steel">
+           <div className="relative h-6 border-b border-surface-border font-mono text-[10px] tabular-nums text-text-muted-steel">
              {[0, 0.25, 0.5, 0.75, 1].map((part) => (
                <span key={part} className="absolute bottom-1 -translate-x-1/2 first:translate-x-0 last:-translate-x-full" style={{ left: `${part * 100}%` }}>{formatTime(part * timelineEnd)}</span>
              ))}
            </div>
-           <div className="relative mt-3 h-24 overflow-hidden border border-studio-line bg-studio-canvas md:h-28">
-             {waveform.length > 0 && <svg className="pointer-events-none absolute inset-0 h-full w-full text-studio-steel/35" viewBox="0 0 900 100" preserveAspectRatio="none" aria-label="Waveform sampled from the uploaded audio" role="img">
-               {waveform.map((peak, i) => <rect key={i} x={i * 5 + 1} y={50 - Math.max(2, peak * 42)} width="2.5" height={Math.max(4, peak * 84)} fill={i / waveform.length <= time / timelineEnd ? "var(--studio-cyan)" : "currentColor"} />)}
+           <div className="relative mt-3 h-24 overflow-hidden border border-surface-border bg-surface-base md:h-28">
+             {waveform.length > 0 && <svg className="pointer-events-none absolute inset-0 h-full w-full text-text-muted-steel/35" viewBox="0 0 900 100" preserveAspectRatio="none" aria-label="Waveform sampled from the uploaded audio" role="img">
+               {waveform.map((peak, i) => <rect key={i} x={i * 5 + 1} y={50 - Math.max(2, peak * 42)} width="2.5" height={Math.max(4, peak * 84)} fill={i / waveform.length <= time / timelineEnd ? "var(--accent-cyan)" : "currentColor"} />)}
              </svg>}
             {sections.map((s, i) => (
                <Button key={`${s.startSec}-${i}`} type="button" variant="ghost" title={`${s.label} · ${formatTime(s.startSec)}–${formatTime(s.endSec)}`} aria-label={`Play ${s.label} from ${formatTime(s.startSec)} to ${formatTime(s.endSec)}`} aria-pressed={activeIndex === i} onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)} onFocus={() => setHovered(i)} onBlur={() => setHovered(null)} onClick={() => selectSection(i)}
-                 className={`absolute top-0 h-full min-w-0 rounded-none border-l border-studio-amber/60 p-0 hover:bg-studio-cyan/10 focus-visible:z-10 focus-visible:ring-studio-cyan ${activeIndex === i ? "bg-studio-cyan/10" : "bg-transparent"}`}
+                 className={`absolute top-0 h-full min-w-0 rounded-none border-l border-accent-amber/60 p-0 hover:bg-accent-cyan/10 focus-visible:z-10 focus-visible:ring-accent-cyan ${activeIndex === i ? "bg-accent-cyan/10" : "bg-transparent"}`}
                 style={{ left: `${Math.max(0, Math.min(100, s.startSec / timelineEnd * 100))}%`, width: `${Math.max(0, Math.min(timelineEnd, s.endSec) - Math.max(0, s.startSec)) / timelineEnd * 100}%` }}>
                  <span className="sr-only">{s.label} · {formatTime(s.startSec)}–{formatTime(s.endSec)}</span>
               </Button>
             ))}
-            <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-studio-cyan" style={{ left: `${Math.min(100, time / timelineEnd * 100)}%` }} />
-            {sections.length === 0 && <div className="flex h-full items-center px-4 text-xs text-studio-steel">No arrangement sections were returned for this track.</div>}
+            <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-accent-cyan" style={{ left: `${Math.min(100, time / timelineEnd * 100)}%` }} />
+            {sections.length === 0 && <div className="flex h-full items-center px-4 text-xs text-text-muted-steel">No arrangement sections were returned for this track.</div>}
            </div>
-          <p className="mt-3 font-mono text-[10px] uppercase text-studio-steel">Amber = inferred section boundary <span className="mx-2">/</span> Cyan = audio playhead</p>
+          <p className="mt-3 font-mono text-[10px] uppercase text-text-muted-steel">Amber = inferred section boundary <span className="mx-2">/</span> Cyan = audio playhead</p>
         </div>
       </section>
 
