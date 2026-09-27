@@ -5,3 +5,5 @@
 - [x] Show audio-based findings before optional artist corrections and goals; save and refine the report.
 - [x] Verify the signed-in upload and refinement flow and check errors.
 - [x] Build and verify Phase 1 studio diagnostic with honest AI/DSP labels and playable arrangement timeline.
+- [x] Polish Phase 1 with full-width labelled sections, audio-derived waveform, and honest energy readout.
+- [x] Prepare Phase 2 Hook Analysis direction using the same studio HUD language; do not build Phase 2 yet.

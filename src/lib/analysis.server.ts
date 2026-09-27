@@ -21,7 +21,7 @@ const audioMetricsSchema = {
   properties: {
     bpm: { type: "number" },
     musicalKey: { type: "string" },
-    energy: { type: "number" },
+    energy: { type: "integer", minimum: 0, maximum: 100, description: "Whole-number subjective energy estimate from 0 (very calm) to 100 (very intense). Never return a fractional 0–1 scale." },
     loudnessImpression: { type: "string" },
     vocalPresence: { type: "string" },
     instrumentation: { type: "array", items: { type: "string" } },
@@ -271,7 +271,7 @@ export async function listenToAudio(
           content: [
             {
               type: "text",
-              text: `Listen to this recording and report its musical and production characteristics.\n\n${contextBlock(track)}`,
+              text: `Listen to this recording and report its musical and production characteristics. Energy must be an integer on a 0–100 scale, not a 0–1 fraction. It is a subjective AI estimate, not a measured acoustic fact.\n\n${contextBlock(track)}`,
             },
             { type: "input_audio", input_audio: { data, format } },
           ],
@@ -301,7 +301,7 @@ export async function interpretTrack(
   audio: AudioMetrics | null,
 ): Promise<FullAnalysis> {
   const audioBlock = audio
-    ? `Measured from the actual audio:
+    ? `AI-inferred from listening to the actual audio (not independently DSP-measured):
 BPM: ${audio.bpm}
 Key: ${audio.musicalKey}
 Energy (0-100): ${audio.energy}

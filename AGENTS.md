@@ -2,3 +2,4 @@
 - Store conceptual-model completion in authenticated user metadata, because first-login progress must survive browser and device changes.
 - Generate the first report from uploaded audio before asking for artist context, and refine the existing report after authenticated feedback rather than re-uploading audio.
 - Keep Phase 1's arrangement interaction bound to the signed audio and existing inferred section timestamps; unavailable DSP metrics stay blank to avoid presenting AI estimates as measurements.
+- Derive Phase 1 waveform samples in the browser from the signed recording and treat the visualization as playback texture, not as independently measured loudness or transient detection.
