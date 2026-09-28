@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Play, Pause, RotateCcw, Volume2, VolumeX, Zap, AlertCircle, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 const BAR_COUNT = 140;
 
@@ -122,6 +123,14 @@ export function TrackScrubber({
   }, [muted]);
 
   useEffect(() => {
+    if (!audioUrl || ready || error) return;
+    const timeout = window.setTimeout(() => {
+      setError("Audio is taking too long to load. Try again.");
+    }, 25000);
+    return () => window.clearTimeout(timeout);
+  }, [audioUrl, ready, error]);
+
+  useEffect(() => {
     onTimeChange?.(head, duration, playing);
   }, [head, duration, playing, onTimeChange]);
 
@@ -220,6 +229,12 @@ export function TrackScrubber({
         <div className="mb-4 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
+          {audioUrl && <Button type="button" variant="outline" size="sm" className="ml-auto shrink-0" onClick={() => {
+            setReady(false);
+            setBuffering(false);
+            setError(null);
+            audioRef.current?.load();
+          }}>Retry</Button>}
         </div>
       )}
 
@@ -313,22 +328,22 @@ export function TrackScrubber({
 
       {/* Transport */}
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <button
+        <Button type="button" size="icon"
           onClick={() => void togglePlay()}
           disabled={disabled}
           aria-label={playing ? "Pause" : "Play"}
           className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-accent-cyan text-primary-foreground transition hover:bg-accent-cyan/80 disabled:opacity-40"
         >
           {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 translate-x-[1px]" />}
-        </button>
-        <button
+        </Button>
+        <Button type="button" variant="outline"
           onClick={jumpToHook}
           disabled={disabled}
           className="inline-flex items-center gap-2 rounded-md border border-highlight/40 bg-highlight/10 px-3 py-2 text-xs font-medium text-foreground transition hover:bg-highlight/20 disabled:opacity-40"
         >
           <Zap className="h-3.5 w-3.5" /> Jump to hook
-        </button>
-        <button
+        </Button>
+        <Button type="button" variant="outline"
           onClick={() => {
             seek(0);
             audioRef.current?.pause();
@@ -337,8 +352,8 @@ export function TrackScrubber({
           className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground transition hover:text-foreground disabled:opacity-40"
         >
           <RotateCcw className="h-3.5 w-3.5" /> Restart
-        </button>
-        <button
+        </Button>
+        <Button type="button" variant="outline"
           onClick={() => setMuted((m) => !m)}
           disabled={disabled}
           aria-label={muted ? "Unmute" : "Mute"}
@@ -346,7 +361,7 @@ export function TrackScrubber({
         >
           {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
           {muted ? "Muted" : "Audio"}
-        </button>
+        </Button>
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <input
             type="checkbox"
@@ -359,12 +374,6 @@ export function TrackScrubber({
         {ready && <span className="ml-auto text-[11px] text-muted-foreground">Drag the waveform to scrub</span>}
       </div>
 
-      <style>{`
-        @keyframes scrub-pulse {
-          0% { transform: translate(-50%, -50%) scale(0.6); opacity: 0.9; }
-          100% { transform: translate(-50%, -50%) scale(1.6); opacity: 0; }
-        }
-      `}</style>
     </div>
   );
 }
