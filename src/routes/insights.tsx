@@ -142,7 +142,7 @@ function Insights() {
                 const isDone = i < activeIdx;
                 return (
                   <li key={p.key}>
-                    <Button type="button" variant="ghost"
+                    <Button type="button" variant="ghost" aria-label={`Phase ${i + 1} ${p.label}`} aria-current={isActive ? "step" : undefined}
                       onClick={() => go(p.key)}
                        className={`group h-full min-w-0 w-full flex-col justify-start gap-1 rounded-sm px-1 py-2 text-center text-xs sm:flex-row sm:gap-2 lg:px-3 lg:py-2.5 lg:text-left lg:text-sm ${isActive ? "bg-accent-cyan/10 text-text-lcd" : "text-text-muted-steel hover:bg-surface-border hover:text-text-lcd"}`}
                     >
