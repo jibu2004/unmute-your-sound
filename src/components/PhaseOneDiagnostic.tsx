@@ -57,10 +57,15 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
     let cancelled = false;
     const controller = new AbortController();
     let context: AudioContext | undefined;
+    const closeContext = () => {
+      const current = context;
+      context = undefined;
+      if (current && current.state !== "closed") void current.close().catch(() => {});
+    };
     (async () => {
       try {
         const response = await fetch(url, { signal: controller.signal });
-        if (!response.ok) return;
+        if (!response.ok || cancelled) return;
         context = new AudioContext();
         const decoded = await context.decodeAudioData(await response.arrayBuffer());
         const channel = decoded.getChannelData(0);
@@ -77,10 +82,10 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
       } catch {
         if (!cancelled) setWaveform([]);
       } finally {
-        void context?.close();
+        closeContext();
       }
     })();
-    return () => { cancelled = true; controller.abort(); void context?.close(); };
+    return () => { cancelled = true; controller.abort(); closeContext(); };
   }, [url]);
 
   const activeIndex = sections.findIndex((s) => time >= s.startSec && time < s.endSec);
