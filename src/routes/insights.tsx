@@ -132,7 +132,7 @@ function Insights() {
           </h1>
         </div>
 
-        <div className="mt-8 grid gap-6 lg:grid-cols-[260px_1fr]">
+        <div className="mt-8 grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
           {/* Stepper */}
           <aside className="lg:sticky lg:top-20 lg:self-start">
             <ol className="space-y-1 rounded-md border border-surface-border bg-surface-panel p-2">
@@ -207,13 +207,9 @@ function Insights() {
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                  </Button>
               ) : (
-                <Link
-                  to="/upload"
-                  className="group inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
-                >
-                  Analyze another track
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                </Link>
+                <Button asChild>
+                  <Link to="/upload">Analyze another track <ArrowRight className="h-4 w-4" /></Link>
+                </Button>
               )}
             </div>
           </section>
