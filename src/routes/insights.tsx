@@ -135,7 +135,7 @@ function Insights() {
         <div className="mt-8 grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
           {/* Stepper */}
           <aside className="lg:sticky lg:top-20 lg:self-start">
-            <ol className="space-y-1 rounded-md border border-surface-border bg-surface-panel p-2">
+            <ol className="grid grid-cols-3 gap-1 rounded-md border border-surface-border bg-surface-panel p-2 lg:block lg:space-y-1">
               {PHASES.map((p, i) => {
                 const Icon = p.icon;
                 const isActive = i === activeIdx;
@@ -144,7 +144,7 @@ function Insights() {
                   <li key={p.key}>
                     <Button type="button" variant="ghost"
                       onClick={() => go(p.key)}
-                       className={`group h-auto w-full justify-start gap-3 rounded-sm px-3 py-2.5 text-left text-sm ${isActive ? "bg-accent-cyan/10 text-text-lcd" : "text-text-muted-steel hover:bg-surface-border hover:text-text-lcd"}`}
+                       className={`group h-full min-w-0 w-full flex-col justify-start gap-1 rounded-sm px-1 py-2 text-center text-xs sm:flex-row sm:gap-2 lg:px-3 lg:py-2.5 lg:text-left lg:text-sm ${isActive ? "bg-accent-cyan/10 text-text-lcd" : "text-text-muted-steel hover:bg-surface-border hover:text-text-lcd"}`}
                     >
                       <span
                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-sm ring-1 ${isActive ? "bg-accent-cyan/10 ring-accent-cyan/30 text-accent-cyan" : isDone ? "bg-accent-cyan/10 ring-accent-cyan/20 text-accent-cyan" : "bg-surface-border ring-surface-border text-text-muted-steel"}`}
@@ -152,7 +152,7 @@ function Insights() {
                         {isDone ? <CheckCircle2 className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
                       </span>
                       <div className="min-w-0 flex-1">
-                          <div className="text-[11px] uppercase text-muted-foreground/80">
+                          <div className="hidden text-[11px] uppercase text-muted-foreground/80 lg:block">
                           Phase {i + 1}
                         </div>
                         <div className={isActive ? "font-medium text-text-lcd" : ""}>{p.label}</div>
