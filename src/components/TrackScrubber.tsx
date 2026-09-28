@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Play, Pause, RotateCcw, Volume2, VolumeX, Zap, AlertCircle, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 const BAR_COUNT = 140;
 
@@ -43,6 +44,7 @@ export function TrackScrubber({
   const [muted, setMuted] = useState(false);
   const [loopHook, setLoopHook] = useState(false);
   const [ready, setReady] = useState(false);
+  const [buffering, setBuffering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -54,6 +56,7 @@ export function TrackScrubber({
     setHead(0);
     setPlaying(false);
     setReady(false);
+    setBuffering(false);
     setError(null);
     if (!audioUrl) setDuration(fallbackDuration);
   }, [audioUrl, fallbackDuration]);
@@ -63,9 +66,13 @@ export function TrackScrubber({
     if (!el) return;
 
     const onLoaded = () => {
-      setReady(true);
-      setError(null);
       if (Number.isFinite(el.duration) && el.duration > 0) setDuration(el.duration);
+    };
+    const onCanPlay = () => {
+      onLoaded();
+      setReady(true);
+      setBuffering(false);
+      setError(null);
     };
     const onTime = () => {
       if (loopHook && el.currentTime >= safeEnd - 0.03) {
@@ -75,20 +82,24 @@ export function TrackScrubber({
       }
       setHead(el.currentTime);
     };
-    const onPlay = () => setPlaying(true);
+    const onPlay = () => { setPlaying(true); setBuffering(false); };
     const onPause = () => setPlaying(false);
+    const onWaiting = () => setBuffering(true);
     const onEnded = () => {
       setPlaying(false);
       setHead(0);
     };
     const onError = () => {
       setReady(false);
+      setBuffering(false);
       setPlaying(false);
       setError("Audio couldn't be loaded. Try reloading the page or re-uploading the track.");
     };
 
     el.addEventListener("loadedmetadata", onLoaded);
-    el.addEventListener("canplay", onLoaded);
+    el.addEventListener("canplay", onCanPlay);
+    el.addEventListener("waiting", onWaiting);
+    el.addEventListener("playing", onCanPlay);
     el.addEventListener("timeupdate", onTime);
     el.addEventListener("play", onPlay);
     el.addEventListener("pause", onPause);
@@ -96,7 +107,9 @@ export function TrackScrubber({
     el.addEventListener("error", onError);
     return () => {
       el.removeEventListener("loadedmetadata", onLoaded);
-      el.removeEventListener("canplay", onLoaded);
+      el.removeEventListener("canplay", onCanPlay);
+      el.removeEventListener("waiting", onWaiting);
+      el.removeEventListener("playing", onCanPlay);
       el.removeEventListener("timeupdate", onTime);
       el.removeEventListener("play", onPlay);
       el.removeEventListener("pause", onPause);
@@ -108,6 +121,14 @@ export function TrackScrubber({
   useEffect(() => {
     if (audioRef.current) audioRef.current.muted = muted;
   }, [muted]);
+
+  useEffect(() => {
+    if (!audioUrl || ready || error) return;
+    const timeout = window.setTimeout(() => {
+      setError("Audio is taking too long to load. Try again.");
+    }, 25000);
+    return () => window.clearTimeout(timeout);
+  }, [audioUrl, ready, error]);
 
   useEffect(() => {
     onTimeChange?.(head, duration, playing);
@@ -153,7 +174,7 @@ export function TrackScrubber({
 
   async function togglePlay() {
     const el = audioRef.current;
-    if (!el || !audioUrl) return;
+    if (!el || !audioUrl || !ready) return;
     if (el.paused) {
       try {
         if (Math.abs(el.currentTime - head) > 0.25) el.currentTime = head;
@@ -169,6 +190,7 @@ export function TrackScrubber({
   function jumpToHook() {
     seek(safeStart);
     const el = audioRef.current;
+    if (!ready) return;
     if (el && el.paused) void el.play().catch(() => setError("Playback was blocked. Tap play again."));
   }
 
@@ -184,7 +206,7 @@ export function TrackScrubber({
 
   const pct = (sec: number) => (duration > 0 ? (sec / duration) * 100 : 0);
   const insideHook = head >= safeStart && head <= safeEnd;
-  const disabled = !audioUrl;
+  const disabled = !audioUrl || !ready;
 
   return (
     <div className="w-full">
@@ -192,9 +214,9 @@ export function TrackScrubber({
         <audio ref={audioRef} src={audioUrl} preload="metadata" playsInline crossOrigin="anonymous" className="hidden" />
       )}
 
-      {loading && (
-        <div className="mb-4 flex items-center gap-2 rounded-md border border-border/60 bg-card/60 p-3 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading audio…
+      {(loading || (audioUrl && !ready && !error) || buffering) && (
+        <div role="status" className="mb-4 flex items-center gap-2 rounded-md border border-border/60 bg-card/60 p-3 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> {buffering ? "Buffering audio…" : "Loading audio…"}
         </div>
       )}
       {!loading && !audioUrl && (
@@ -207,6 +229,12 @@ export function TrackScrubber({
         <div className="mb-4 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
+          {audioUrl && <Button type="button" variant="outline" size="sm" className="ml-auto shrink-0" onClick={() => {
+            setReady(false);
+            setBuffering(false);
+            setError(null);
+            audioRef.current?.load();
+          }}>Retry</Button>}
         </div>
       )}
 
@@ -221,19 +249,22 @@ export function TrackScrubber({
       </div>
 
       {/* Waveform / scrub track */}
-      <div
+        <div
         ref={trackRef}
         role="slider"
-        tabIndex={0}
+        tabIndex={disabled ? -1 : 0}
         aria-label="Track position"
+        aria-disabled={disabled}
         aria-valuemin={0}
         aria-valuemax={Math.round(duration)}
         aria-valuenow={Math.round(head)}
         onPointerDown={(e) => {
+          if (disabled) return;
           setDragging(true);
           seekFromClientX(e.clientX);
         }}
         onKeyDown={(e) => {
+          if (disabled) return;
           if (e.key === "ArrowRight") {
             e.preventDefault();
             seek(head + (e.shiftKey ? 10 : 1));
@@ -297,22 +328,22 @@ export function TrackScrubber({
 
       {/* Transport */}
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <button
+        <Button type="button" size="icon"
           onClick={() => void togglePlay()}
           disabled={disabled}
           aria-label={playing ? "Pause" : "Play"}
           className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-accent-cyan text-primary-foreground transition hover:bg-accent-cyan/80 disabled:opacity-40"
         >
           {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 translate-x-[1px]" />}
-        </button>
-        <button
+        </Button>
+        <Button type="button" variant="outline"
           onClick={jumpToHook}
           disabled={disabled}
           className="inline-flex items-center gap-2 rounded-md border border-highlight/40 bg-highlight/10 px-3 py-2 text-xs font-medium text-foreground transition hover:bg-highlight/20 disabled:opacity-40"
         >
           <Zap className="h-3.5 w-3.5" /> Jump to hook
-        </button>
-        <button
+        </Button>
+        <Button type="button" variant="outline"
           onClick={() => {
             seek(0);
             audioRef.current?.pause();
@@ -321,8 +352,8 @@ export function TrackScrubber({
           className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground transition hover:text-foreground disabled:opacity-40"
         >
           <RotateCcw className="h-3.5 w-3.5" /> Restart
-        </button>
-        <button
+        </Button>
+        <Button type="button" variant="outline"
           onClick={() => setMuted((m) => !m)}
           disabled={disabled}
           aria-label={muted ? "Unmute" : "Mute"}
@@ -330,7 +361,7 @@ export function TrackScrubber({
         >
           {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
           {muted ? "Muted" : "Audio"}
-        </button>
+        </Button>
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <input
             type="checkbox"
@@ -343,12 +374,6 @@ export function TrackScrubber({
         {ready && <span className="ml-auto text-[11px] text-muted-foreground">Drag the waveform to scrub</span>}
       </div>
 
-      <style>{`
-        @keyframes scrub-pulse {
-          0% { transform: translate(-50%, -50%) scale(0.6); opacity: 0.9; }
-          100% { transform: translate(-50%, -50%) scale(1.6); opacity: 0; }
-        }
-      `}</style>
     </div>
   );
 }
