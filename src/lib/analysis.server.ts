@@ -379,6 +379,7 @@ When no lyrics are supplied, describe the audible hook rather than inventing lyr
   if (!Number.isFinite(hook?.startSec) || !Number.isFinite(hook?.endSec) || hook.startSec < 0 || hook.endSec <= hook.startSec || (track.durationSeconds != null && hook.endSec > track.durationSeconds + 1)) {
     throw new Error("Gemini returned a hook outside this recording. Please retry.");
   }
+  if (!audio?.sections.length) throw new Error("No verified arrangement sections were available for this report. Please retry audio analysis.");
   const flagTime = parseTime(telemetry.critical_flag.timestamp);
   if (flagTime == null || !audio?.sections.some((s) => Math.abs(s.startSec - flagTime) <= 1)) {
     throw new Error("Gemini returned an unverified attention timestamp. Please retry.");
