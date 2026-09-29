@@ -39,8 +39,12 @@ export function InsightsReview({ data, onUpdated }: { data: StoredAnalysis; onUp
     setSaving(true);
     setError(null);
     try {
-      const updated = await refineAnalysis({ data: { jobId: data.jobId, ...details, targetPlatforms: details.targetPlatforms as (typeof PLATFORMS)[number][] } });
-      onUpdated(updated);
+      const response = await refineAnalysis({ data: { jobId: data.jobId, ...details, targetPlatforms: details.targetPlatforms as (typeof PLATFORMS)[number][] } });
+      if (!response.updated) {
+        setError(response.error || "Gemini is unavailable. Your report is unchanged; please retry.");
+        return;
+      }
+      onUpdated(response.updated);
       setSaved(true);
       setOpen(false);
     } catch (err) {

@@ -30,7 +30,7 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) => z.object({ jobId: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const apiKey = process.env["LOVABLE_API_KEY"];
+    const apiKey = process.env["AI_API_KEY"];
     if (!apiKey) throw new Error("AI is not configured for this project.");
 
     const { data: job, error: jobError } = await supabase
@@ -116,7 +116,7 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
           user_id: userId,
           result: result as unknown as Json,
           audio: (audio ?? null) as unknown as Json,
-          model: "google/gemini-3-flash-preview",
+          model: "gemini-3.8-flash",
           audio_analyzed: Boolean(audio),
         },
         { onConflict: "job_id" },
@@ -143,7 +143,7 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
         .from("analysis_jobs")
         .update({ status: "failed", error_message: message })
         .eq("id", job.id);
-      throw new Error(message);
+      return { ok: false, error: message };
     }
   });
 
@@ -201,7 +201,7 @@ const refinementInput = z.object({
 export const refineAnalysis = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => refinementInput.parse(data))
-  .handler(async ({ data, context }): Promise<StoredAnalysis> => {
+  .handler(async ({ data, context }): Promise<{ updated: StoredAnalysis | null; error: string | null }> => {
     const { supabase, userId } = context;
     const { data: row, error } = await supabase.from("analysis_results")
       .select("job_id, track_id, audio, audio_analyzed, tracks(*)")
@@ -212,7 +212,7 @@ export const refineAnalysis = createServerFn({ method: "POST" })
     if (track.user_id !== userId || !row.audio_analyzed || !row.audio) {
       throw new Error("This track needs an audio analysis before it can be refined.");
     }
-    const apiKey = process.env["LOVABLE_API_KEY"];
+    const apiKey = process.env["AI_API_KEY"];
     if (!apiKey) throw new Error("AI is not configured for this project.");
     const details = {
       artist_name: data.artistName.trim() || null,
@@ -226,14 +226,19 @@ export const refineAnalysis = createServerFn({ method: "POST" })
     };
     const { interpretTrack } = await import("./analysis.server");
     const audio = row.audio as unknown as AudioMetrics;
-    const result = await interpretTrack(apiKey, {
+    let result: FullAnalysis;
+    try {
+      result = await interpretTrack(apiKey, {
       title: track.title,
       artistName: details.artist_name, genre: details.genre,
       targetAudience: details.target_audience, targetPlatforms: details.target_platforms,
       releaseGoal: details.release_goal, referenceTracks: details.reference_tracks,
       lyrics: details.lyrics, artistIntention: details.artist_intention,
       durationSeconds: track.duration_seconds,
-    }, audio);
+      }, audio);
+    } catch (err) {
+      return { updated: null, error: err instanceof Error ? err.message : "Gemini is unavailable. Your report is unchanged; please retry." };
+    }
     const { error: trackError } = await supabase.from("tracks").update(details)
       .eq("id", track.id).eq("user_id", userId);
     if (trackError) throw new Error(trackError.message);
@@ -241,14 +246,14 @@ export const refineAnalysis = createServerFn({ method: "POST" })
       .update({ result: result as unknown as Json })
       .eq("job_id", data.jobId).eq("user_id", userId);
     if (resultError) throw new Error(resultError.message);
-    return {
+    return { updated: {
       jobId: data.jobId, trackId: track.id, trackTitle: track.title,
       artistName: details.artist_name, genre: details.genre,
       artistIntention: details.artist_intention, releaseGoal: details.release_goal,
       lyrics: details.lyrics, targetAudience: details.target_audience,
       targetPlatforms: details.target_platforms, referenceTracks: details.reference_tracks,
       durationSeconds: track.duration_seconds, audioAnalyzed: true, audio, result,
-    };
+    }, error: null };
   });
 
 export const getLatestAnalysis = createServerFn({ method: "POST" })

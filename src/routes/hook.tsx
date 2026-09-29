@@ -3,8 +3,7 @@ import { useEffect, useState } from "react";
 import { Sparkles, ArrowLeft, ArrowRight, Zap, AlertCircle } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { TrackScrubber, formatTime } from "@/components/TrackScrubber";
-import type { FullAnalysis, HookAnalysis } from "@/lib/analysis-types";
-import { getAudioUrl, getAudioMeta } from "@/lib/audio-store";
+import type { FullAnalysis } from "@/lib/analysis-types";
 import { getAnalysisResult, getLatestAnalysis, getTrackAudioUrl } from "@/lib/analysis.functions";
 
 export const Route = createFileRoute("/hook")({
@@ -23,15 +22,6 @@ export const Route = createFileRoute("/hook")({
   }),
   component: HookPage,
 });
-
-const FALLBACK_HOOK: HookAnalysis = {
-  hookLine: "Tell me how the silence sounds tonight",
-  startSec: 48,
-  endSec: 64,
-  hookScore: 87,
-  replayPotential: 81,
-  reason: "Repeats with rising melodic contour and emotional payoff.",
-};
 
 function HookPage() {
   const search = Route.useSearch();
@@ -62,11 +52,7 @@ function HookPage() {
         else setLoadError("The audio file for this track is missing from storage.");
       } catch (err) {
         if (!active) return;
-        const local = getAudioUrl();
-        const meta = getAudioMeta();
-        if (meta) setTrackName(meta.name.replace(/\.[^.]+$/, ""));
-        if (local) setAudioUrl(local);
-        else setLoadError(err instanceof Error ? err.message : "Couldn't load this track's audio.");
+        setLoadError(err instanceof Error ? err.message : "Couldn't load this track's audio.");
       } finally {
         if (active) setLoading(false);
       }
@@ -76,7 +62,8 @@ function HookPage() {
     };
   }, [search.job]);
 
-  const hook = analysis?.hook ?? FALLBACK_HOOK;
+  if (!analysis) return <div className="min-h-screen"><AppHeader /><main className="mx-auto max-w-6xl px-6 py-10"><h1 className="text-2xl text-text-lcd">Hook analysis</h1><p className="mt-3 text-sm text-text-muted-steel">{loading ? "Loading your analysis…" : loadError || "No analysis available yet."}</p>{!loading && <Link to="/upload" className="mt-5 inline-block text-accent-cyan underline">Upload a track</Link>}</main></div>;
+  const hook = analysis.hook;
 
   return (
     <div className="min-h-screen">
@@ -125,8 +112,8 @@ function HookPage() {
 
         {/* Stat strip */}
         <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label="Hook score" value={`${Math.round(hook.hookScore)}`} suffix="/100" accent="highlight" />
-          <Stat label="Replay potential" value={`${Math.round(hook.replayPotential)}`} suffix="/100" accent="primary" />
+          <Stat label="Release readiness · AI assessment" value={analysis?.telemetry ? `${Math.round(analysis.telemetry.release_score)}` : "--"} suffix={analysis?.telemetry ? "/100" : undefined} accent="primary" />
+          <Stat label="Hook potential · AI estimate" value={analysis ? `${Math.round(hook.hookScore)}` : "--"} suffix={analysis ? "/100" : undefined} accent="highlight" />
           <Stat
             label="Hook window"
             value={`${formatTime(hook.startSec)}–${formatTime(hook.endSec)}`}
@@ -147,6 +134,11 @@ function HookPage() {
             emptyMessage="No audio loaded for this track yet."
           />
         </section>
+
+        {analysis?.telemetry && <section className="mt-6 grid gap-4 border-y border-border py-5 md:grid-cols-2">
+          <div><p className="text-xs uppercase text-accent-amber">Arrangement attention · {analysis.telemetry.critical_flag.timestamp}</p><h2 className="mt-2 text-lg text-text-lcd">{analysis.telemetry.critical_flag.headline}</h2><p className="mt-2 text-sm text-text-muted-steel">{analysis.telemetry.critical_flag.tactical_action}</p><p className="mt-2 text-xs text-text-muted-steel">AI-selected section transition, not a measured dip.</p></div>
+          <div><p className="text-xs uppercase text-accent-cyan">Release suggestion · {analysis.telemetry.platform_fit.platform}</p><p className="mt-2 text-sm text-text-lcd">Hook window {analysis.telemetry.platform_fit.hook_window}</p><p className="mt-2 text-sm text-text-muted-steel">{analysis.telemetry.platform_fit.rationale}</p></div>
+        </section>}
 
         {/* Hook detail */}
         <section className="mt-6 grid gap-4 md:grid-cols-[1.4fr_1fr]">

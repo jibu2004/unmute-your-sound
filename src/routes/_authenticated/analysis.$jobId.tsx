@@ -5,6 +5,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { supabase } from "@/integrations/supabase/client";
 import { retryAnalysisJob } from "@/lib/tracks.functions";
 import { runAnalysisJob } from "@/lib/analysis.functions";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/analysis/$jobId")({
   head: () => ({
@@ -87,8 +88,9 @@ function AnalysisPage() {
     try {
       await retryAnalysisJob({ data: { jobId } });
       await load();
-      await runAnalysisJob({ data: { jobId } });
+      const result = await runAnalysisJob({ data: { jobId } });
       await load();
+      if (!result.ok) setError(result.error || "Analysis is unavailable right now. Please retry shortly.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Retry failed.");
     } finally {
@@ -166,13 +168,13 @@ function AnalysisPage() {
 
         <div className="mt-8 flex items-center justify-center gap-3">
           {failed && (
-            <button
+            <Button
               onClick={() => void retry()}
               disabled={retrying}
               className="inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
             >
               <RotateCcw className={`h-4 w-4 ${retrying ? "animate-spin" : ""}`} /> Retry analysis
-            </button>
+            </Button>
           )}
           {done && (
             <Link
