@@ -57,6 +57,11 @@ export type ConsistencyStrategy = {
 };
 
 export type FullAnalysis = {
+  telemetry?: {
+    release_score: number;
+    critical_flag: { timestamp: string; headline: string; tactical_action: string };
+    platform_fit: { platform: string; hook_window: string; rationale: string };
+  };
   phase1: Phase1Result;
   hook: HookAnalysis;
   audience: AudienceAnalysis;

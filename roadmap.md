@@ -12,3 +12,4 @@
 - [x] Roll Studio Hardware colors through all screens and playback visuals while retaining Phase 1 layout.
 - [x] Present Phases 2–6 in one Studio Hardware pass with interactive visuals, focused findings, and honest AI labels.
 - [x] Make Hook audio readiness visible, prevent premature playback, and verify play, hook jump, and full-track scrubbing with a saved song.
+- [ ] Connect the saved Gemini key to analysis, validate structured Pit Wall guidance, and show it across the report and Hook Monitor.
