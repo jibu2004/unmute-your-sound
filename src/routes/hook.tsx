@@ -125,8 +125,8 @@ function HookPage() {
 
         {/* Stat strip */}
         <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label="Hook score" value={`${Math.round(hook.hookScore)}`} suffix="/100" accent="highlight" />
-          <Stat label="Replay potential" value={`${Math.round(hook.replayPotential)}`} suffix="/100" accent="primary" />
+          <Stat label="Release readiness · AI assessment" value={analysis?.telemetry ? `${Math.round(analysis.telemetry.release_score)}` : "--"} suffix={analysis?.telemetry ? "/100" : undefined} accent="primary" />
+          <Stat label="Hook potential · AI estimate" value={analysis ? `${Math.round(hook.hookScore)}` : "--"} suffix={analysis ? "/100" : undefined} accent="highlight" />
           <Stat
             label="Hook window"
             value={`${formatTime(hook.startSec)}–${formatTime(hook.endSec)}`}
@@ -147,6 +147,11 @@ function HookPage() {
             emptyMessage="No audio loaded for this track yet."
           />
         </section>
+
+        {analysis?.telemetry && <section className="mt-6 grid gap-4 border-y border-border py-5 md:grid-cols-2">
+          <div><p className="text-xs uppercase text-accent-amber">Arrangement attention · {analysis.telemetry.critical_flag.timestamp}</p><h2 className="mt-2 text-lg text-text-lcd">{analysis.telemetry.critical_flag.headline}</h2><p className="mt-2 text-sm text-text-muted-steel">{analysis.telemetry.critical_flag.tactical_action}</p><p className="mt-2 text-xs text-text-muted-steel">AI-selected section transition, not a measured dip.</p></div>
+          <div><p className="text-xs uppercase text-accent-cyan">Release suggestion · {analysis.telemetry.platform_fit.platform}</p><p className="mt-2 text-sm text-text-lcd">Hook window {analysis.telemetry.platform_fit.hook_window}</p><p className="mt-2 text-sm text-text-muted-steel">{analysis.telemetry.platform_fit.rationale}</p></div>
+        </section>}
 
         {/* Hook detail */}
         <section className="mt-6 grid gap-4 md:grid-cols-[1.4fr_1fr]">

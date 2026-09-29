@@ -263,7 +263,9 @@ ${t.lyrics?.trim() || "(not provided — derive lyrical reading from the audio i
 }
 
 async function callGemini(parts: Array<Record<string, unknown>>, apiKey: string, system: string, schema: object) {
-  const res = await fetch(GEMINI, {
+  let res: Response | undefined;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    res = await fetch(GEMINI, {
     method: "POST",
     headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -271,7 +273,11 @@ async function callGemini(parts: Array<Record<string, unknown>>, apiKey: string,
       contents: [{ role: "user", parts }],
       generationConfig: { responseMimeType: "application/json", responseSchema: geminiSchema(schema) },
     }),
-  });
+    });
+    if (res.status !== 503 && res.status !== 429) break;
+    if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+  }
+  if (!res) throw new Error("Gemini analysis unavailable. Please retry.");
   if (!res.ok) {
     const providerError = await res.json().catch(() => null) as { error?: { message?: string; status?: string } } | null;
     console.error("Gemini request failed", res.status, providerError?.error?.status, providerError?.error?.message?.slice(0, 700));
