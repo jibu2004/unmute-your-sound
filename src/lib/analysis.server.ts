@@ -15,7 +15,7 @@ export type AudioMetrics = {
 
 export type AnalysisPayload = { analysis: FullAnalysis; audio: AudioMetrics | null };
 
-const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent";
 
 const telemetrySchema = z.object({
   release_score: z.number().finite().min(0).max(100),

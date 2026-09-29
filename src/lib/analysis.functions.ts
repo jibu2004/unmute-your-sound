@@ -116,7 +116,7 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
           user_id: userId,
           result: result as unknown as Json,
           audio: (audio ?? null) as unknown as Json,
-          model: "gemini-2.5-flash",
+          model: "gemini-3.8-flash",
           audio_analyzed: Boolean(audio),
         },
         { onConflict: "job_id" },
