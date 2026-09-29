@@ -284,6 +284,7 @@ async function callGemini(parts: Array<Record<string, unknown>>, apiKey: string,
     if (res.status === 429) throw new Error("Gemini rate limit reached. Please retry shortly.");
     if (res.status === 400) throw new Error("Gemini could not process this recording. Try a different MP3, WAV or M4A file.");
     if (res.status === 401 || res.status === 403) throw new Error("Gemini access failed. Check the saved API key and its permissions.");
+    if (res.status === 503) throw new Error("Gemini is busy right now. Your report is unchanged; please retry shortly.");
     throw new Error(`Gemini analysis unavailable (${res.status}). Please retry.`);
   }
   const json = await res.json();
