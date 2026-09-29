@@ -37,6 +37,24 @@ function parseTime(label: string): number | null {
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
 }
 
+// Gemini's structured-output schema supports a smaller subset of JSON Schema;
+// validate semantic bounds after generation instead of sending complex constraints.
+function geminiSchema(input: unknown): unknown {
+  if (Array.isArray(input)) return input.map(geminiSchema);
+  if (input && typeof input === "object") {
+    return Object.fromEntries(Object.entries(input).filter(([key]) => !["minimum", "maximum", "minItems", "maxItems", "enum", "description"].includes(key)).map(([key, value]) => [key, geminiSchema(value)]));
+  }
+  return input;
+}
+
+const audioValidation = z.object({
+  bpm: z.number().finite(), musicalKey: z.string(), energy: z.number().int().min(0).max(100),
+  loudnessImpression: z.string(), vocalPresence: z.string(), instrumentation: z.array(z.string()),
+  productionNotes: z.string(), sections: z.array(z.object({
+    label: z.string(), startSec: z.number().finite().nonnegative(), endSec: z.number().finite().positive(), note: z.string(),
+  })).min(1),
+});
+
 const audioMetricsSchema = {
   type: "object",
   properties: {
@@ -251,7 +269,7 @@ async function callGemini(parts: Array<Record<string, unknown>>, apiKey: string,
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts }],
-      generationConfig: { responseMimeType: "application/json", responseSchema: schema },
+      generationConfig: { responseMimeType: "application/json", responseSchema: geminiSchema(schema) },
     }),
   });
   if (!res.ok) {
@@ -299,7 +317,10 @@ export async function listenToAudio(
     { text: `Listen to this recording and report its musical and production characteristics. Energy must be an integer on a 0–100 scale, not a 0–1 fraction. It is a subjective AI estimate, not a measured acoustic fact. Never provide LUFS, true peak, measured transients, or measured drops. Keep sections within the known duration.\n\n${contextBlock(track)}` },
     { inlineData: { mimeType: format === "mp3" ? "audio/mpeg" : format === "wav" ? "audio/wav" : "audio/mp4", data } },
   ], apiKey, "You are UNMUTE's listening engine. Analyze the actual audio. Never invent acoustic measurements. Return only JSON matching the schema.", audioMetricsSchema);
-  return result as AudioMetrics;
+  const parsed = audioValidation.parse(result);
+  const sections = parsed.sections.filter((s) => s.endSec > s.startSec && (track.durationSeconds == null || s.endSec <= track.durationSeconds + 1));
+  if (!sections.length) throw new Error("Gemini returned no valid song sections. Please retry.");
+  return { ...parsed, sections };
 }
 
 /** Stage 2: full six-phase strategic analysis, grounded in audio metrics + metadata. */
