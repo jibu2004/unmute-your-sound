@@ -3,8 +3,7 @@ import { useEffect, useState } from "react";
 import { Sparkles, ArrowLeft, ArrowRight, Zap, AlertCircle } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { TrackScrubber, formatTime } from "@/components/TrackScrubber";
-import type { FullAnalysis, HookAnalysis } from "@/lib/analysis-types";
-import { getAudioUrl, getAudioMeta } from "@/lib/audio-store";
+import type { FullAnalysis } from "@/lib/analysis-types";
 import { getAnalysisResult, getLatestAnalysis, getTrackAudioUrl } from "@/lib/analysis.functions";
 
 export const Route = createFileRoute("/hook")({
@@ -23,15 +22,6 @@ export const Route = createFileRoute("/hook")({
   }),
   component: HookPage,
 });
-
-const FALLBACK_HOOK: HookAnalysis = {
-  hookLine: "Tell me how the silence sounds tonight",
-  startSec: 48,
-  endSec: 64,
-  hookScore: 87,
-  replayPotential: 81,
-  reason: "Repeats with rising melodic contour and emotional payoff.",
-};
 
 function HookPage() {
   const search = Route.useSearch();
@@ -62,11 +52,7 @@ function HookPage() {
         else setLoadError("The audio file for this track is missing from storage.");
       } catch (err) {
         if (!active) return;
-        const local = getAudioUrl();
-        const meta = getAudioMeta();
-        if (meta) setTrackName(meta.name.replace(/\.[^.]+$/, ""));
-        if (local) setAudioUrl(local);
-        else setLoadError(err instanceof Error ? err.message : "Couldn't load this track's audio.");
+        setLoadError(err instanceof Error ? err.message : "Couldn't load this track's audio.");
       } finally {
         if (active) setLoading(false);
       }
@@ -76,7 +62,8 @@ function HookPage() {
     };
   }, [search.job]);
 
-  const hook = analysis?.hook ?? FALLBACK_HOOK;
+  if (!analysis) return <div className="min-h-screen"><AppHeader /><main className="mx-auto max-w-6xl px-6 py-10"><h1 className="text-2xl text-text-lcd">Hook analysis</h1><p className="mt-3 text-sm text-text-muted-steel">{loading ? "Loading your analysis…" : loadError || "No analysis available yet."}</p>{!loading && <Link to="/upload" className="mt-5 inline-block text-accent-cyan underline">Upload a track</Link>}</main></div>;
+  const hook = analysis.hook;
 
   return (
     <div className="min-h-screen">
