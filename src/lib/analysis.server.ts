@@ -273,6 +273,8 @@ async function callGemini(parts: Array<Record<string, unknown>>, apiKey: string,
     }),
   });
   if (!res.ok) {
+    const providerError = await res.json().catch(() => null) as { error?: { message?: string; status?: string } } | null;
+    console.error("Gemini request failed", res.status, providerError?.error?.status, providerError?.error?.message?.slice(0, 700));
     if (res.status === 429) throw new Error("Gemini rate limit reached. Please retry shortly.");
     if (res.status === 400) throw new Error("Gemini could not process this recording. Try a different MP3, WAV or M4A file.");
     if (res.status === 401 || res.status === 403) throw new Error("Gemini access failed. Check the saved API key and its permissions.");
