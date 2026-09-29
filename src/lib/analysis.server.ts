@@ -27,6 +27,20 @@ const telemetrySchema = z.object({
   }),
 });
 
+const fullReportSchema = z.object({
+  telemetry: telemetrySchema,
+  phase1: z.object({
+    theme: z.string(), genreReading: z.object({ aligned: z.boolean(), verdict: z.string() }),
+    lyricsInsight: z.object({ tone: z.string(), subject: z.string(), message: z.string(), hooks: z.array(z.string()) }),
+    moodSignature: z.array(z.string()), producerNote: z.string(),
+  }),
+  hook: z.object({ hookLine: z.string(), startSec: z.number().finite(), endSec: z.number().finite(), hookScore: z.number(), replayPotential: z.number(), reason: z.string() }),
+  audience: z.object({ primaryListener: z.string(), engagementPrediction: z.number(), clusters: z.array(z.object({ name: z.string(), ageRange: z.string(), affinity: z.number(), description: z.string() })) }),
+  platforms: z.object({ bestPlatform: z.string(), releaseStrategy: z.string(), fits: z.array(z.object({ platform: z.enum(["Spotify", "YouTube", "TikTok", "Instagram Reels", "SoundCloud", "Apple Music"]), score: z.number(), reason: z.string(), projectedReach: z.string() })) }),
+  improvements: z.array(z.object({ area: z.enum(["Lyrical clarity", "Emotional consistency", "Arrangement", "Pacing", "Vocal delivery", "Mix balance"]), suggestion: z.string(), priority: z.enum(["low", "medium", "high"]) })),
+  consistency: z.object({ uploadFrequency: z.string(), retentionTip: z.string(), releaseCadence: z.string(), growthInsight: z.string() }),
+});
+
 function timeLabel(sec: number) {
   const value = Math.max(0, Math.floor(sec));
   return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
@@ -356,9 +370,12 @@ Sections: ${audio.sections.map((s) => `${s.label} ${Math.round(s.startSec)}–${
 Produce a complete six-phase analysis grounded strictly in the supplied audio measurements, lyrics, metadata and intention.
 Never invent facts. Quoted hook lines must be verbatim from the lyrics when lyrics are supplied.
 When no lyrics are supplied, describe the audible hook rather than inventing lyrics or quotes. When no genre is supplied, offer a genre reading without implying alignment to an artist-declared genre. Treat audience affinity, platform fit and scores as qualitative estimates, not measured reach; projectedReach must explicitly say "Not measured" rather than inventing numbers. Artist intention and release goals must not be inferred as facts if absent.
-Hook timestamps must fall inside the real song sections listed. Never claim a detected energy drop or transient without measured DSP data. Give surgical, actionable mixing and tactical release steps, not generic filler. Never hallucinate numbers. Return only JSON matching the schema.`, analysisSchema) as FullAnalysis;
-  const telemetry = telemetrySchema.parse(result.telemetry);
-  const hook = result.hook;
+ Hook timestamps must fall inside the real song sections listed. Never claim a detected energy drop or transient without measured DSP data. Give surgical, actionable mixing and tactical release steps, not generic filler. Never hallucinate numbers. Return only JSON matching the schema.`, analysisSchema);
+  const validated = fullReportSchema.safeParse(result);
+  if (!validated.success) throw new Error("Gemini returned an incomplete report. Please retry.");
+  const report = validated.data;
+  const telemetry = report.telemetry;
+  const hook = report.hook;
   if (!Number.isFinite(hook?.startSec) || !Number.isFinite(hook?.endSec) || hook.startSec < 0 || hook.endSec <= hook.startSec || (track.durationSeconds != null && hook.endSec > track.durationSeconds + 1)) {
     throw new Error("Gemini returned a hook outside this recording. Please retry.");
   }
@@ -367,6 +384,6 @@ Hook timestamps must fall inside the real song sections listed. Never claim a de
     throw new Error("Gemini returned an unverified attention timestamp. Please retry.");
   }
   // The authoritative window is the validated hook timestamp, not freeform model text.
-  result.telemetry = { ...telemetry, platform_fit: { ...telemetry.platform_fit, hook_window: `${timeLabel(hook.startSec)}–${timeLabel(hook.endSec)}` } };
-  return result;
+  report.telemetry = { ...telemetry, platform_fit: { ...telemetry.platform_fit, hook_window: `${timeLabel(hook.startSec)}–${timeLabel(hook.endSec)}` } };
+  return report;
 }
