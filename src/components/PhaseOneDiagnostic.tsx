@@ -205,6 +205,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
         expanded={expanded}
         onExpandedChange={setExpanded}
       />
+      {result.telemetry && <div className="border-t border-surface-border pt-5"><StatusPill tone="amber">PIT WALL / ARRANGEMENT {result.telemetry.critical_flag.timestamp}</StatusPill><p className="mt-3 text-base text-text-lcd">{result.telemetry.critical_flag.headline}</p><p className="mt-2 text-sm text-text-muted-steel">{result.telemetry.critical_flag.tactical_action}</p><p className="mt-2 text-xs text-text-muted-steel">AI-selected section transition; not a measured volume drop.</p></div>}
     </div>
   );
 }

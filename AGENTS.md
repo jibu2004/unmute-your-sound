@@ -7,3 +7,4 @@
 
 - Map legacy semantic color roles to Studio Hardware tokens in global CSS and use cyan for action/playback, amber for hook/attention, steel for AI readouts, red only for actual critical errors; this keeps every screen aligned without changing Phase 1 framing.
 - Keep Phases 2–6 in shared report views with selection-driven readouts and session-local review marks; the stored analysis remains authoritative and no UI score is an independently measured fact.
+- Use the saved AI_API_KEY only in authenticated server handlers to call Gemini directly; validate Pit Wall fields before persisting them, and mark their scores and section timestamps as AI assessments, never DSP facts.

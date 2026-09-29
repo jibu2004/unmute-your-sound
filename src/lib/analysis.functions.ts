@@ -30,7 +30,7 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) => z.object({ jobId: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const apiKey = process.env["LOVABLE_API_KEY"];
+    const apiKey = process.env["AI_API_KEY"];
     if (!apiKey) throw new Error("AI is not configured for this project.");
 
     const { data: job, error: jobError } = await supabase
@@ -116,7 +116,7 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
           user_id: userId,
           result: result as unknown as Json,
           audio: (audio ?? null) as unknown as Json,
-          model: "google/gemini-3-flash-preview",
+          model: "gemini-2.5-flash",
           audio_analyzed: Boolean(audio),
         },
         { onConflict: "job_id" },
@@ -212,7 +212,7 @@ export const refineAnalysis = createServerFn({ method: "POST" })
     if (track.user_id !== userId || !row.audio_analyzed || !row.audio) {
       throw new Error("This track needs an audio analysis before it can be refined.");
     }
-    const apiKey = process.env["LOVABLE_API_KEY"];
+    const apiKey = process.env["AI_API_KEY"];
     if (!apiKey) throw new Error("AI is not configured for this project.");
     const details = {
       artist_name: data.artistName.trim() || null,
