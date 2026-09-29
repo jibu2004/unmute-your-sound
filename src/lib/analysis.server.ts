@@ -42,7 +42,7 @@ function parseTime(label: string): number | null {
 function geminiSchema(input: unknown): unknown {
   if (Array.isArray(input)) return input.map(geminiSchema);
   if (input && typeof input === "object") {
-    return Object.fromEntries(Object.entries(input).filter(([key]) => !["minimum", "maximum", "minItems", "maxItems", "enum", "description"].includes(key)).map(([key, value]) => [key, geminiSchema(value)]));
+    return Object.fromEntries(Object.entries(input).filter(([key]) => !["minimum", "maximum", "minItems", "maxItems", "enum", "required"].includes(key)).map(([key, value]) => [key, geminiSchema(value)]));
   }
   return input;
 }
