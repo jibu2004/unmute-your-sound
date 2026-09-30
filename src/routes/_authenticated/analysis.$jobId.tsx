@@ -26,9 +26,9 @@ const STAGES = [
   "Intake",
   "Preprocessing",
   "Signal analysis",
-  "Hook detection",
-  "Audience modelling",
-  "Strategy synthesis",
+   "Signal interpretation",
+   "Report checks",
+   "Report ready",
 ];
 
 type Job = {

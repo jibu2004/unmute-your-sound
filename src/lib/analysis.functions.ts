@@ -128,7 +128,7 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
       const message = err instanceof Error ? err.message : "Analysis failed.";
       await supabase
         .from("analysis_jobs")
-        .update({ status: "failed", error_message: message })
+         .update({ status: "failed", progress: 0, current_stage: 1, current_stage_name: "Analysis unavailable", error_message: message })
         .eq("id", job.id);
       return { ok: false, error: message };
     }
