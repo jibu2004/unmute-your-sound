@@ -4,7 +4,8 @@ import { Loader2, CheckCircle2, AlertCircle, RotateCcw } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { supabase } from "@/integrations/supabase/client";
 import { retryAnalysisJob } from "@/lib/tracks.functions";
-import { runAnalysisJob } from "@/lib/analysis.functions";
+import { getTrackAudioUrl, runAnalysisJob } from "@/lib/analysis.functions";
+import { processAudio } from "@/lib/audio-processor";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/analysis/$jobId")({
@@ -83,12 +84,18 @@ function AnalysisPage() {
   }, [jobId]);
 
   async function retry() {
+    if (!job) return;
     setRetrying(true);
     setError(null);
     try {
+      const signed = await getTrackAudioUrl({ data: { trackId: job.track_id } });
+      if (!signed.url) throw new Error("Audio is unavailable. Please upload the track again.");
+      const audioResponse = await fetch(signed.url);
+      if (!audioResponse.ok) throw new Error("Could not load your audio. Please retry.");
+      const metrics = await processAudio(await audioResponse.blob());
       await retryAnalysisJob({ data: { jobId } });
       await load();
-      const result = await runAnalysisJob({ data: { jobId } });
+      const result = await runAnalysisJob({ data: { jobId, metrics } });
       await load();
       if (!result.ok) setError(result.error || "Analysis is unavailable right now. Please retry shortly.");
     } catch (err) {

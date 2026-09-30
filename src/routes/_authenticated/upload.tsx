@@ -5,6 +5,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { saveAudioFile } from "@/lib/audio-store";
 import { supabase } from "@/integrations/supabase/client";
 import { runAnalysisJob } from "@/lib/analysis.functions";
+import { processAudio } from "@/lib/audio-processor";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/upload")({
@@ -88,6 +89,9 @@ function UploadPage() {
       const userId = userData.user?.id;
       if (!userId) throw new Error("Your session expired. Please sign in again.");
 
+      setStageLabel("Measuring audio…");
+      const metrics = await processAudio(file);
+
       setStageLabel("Creating track…");
       const { data: inserted, error: insertError } = await supabase
         .from("tracks")
@@ -149,7 +153,7 @@ function UploadPage() {
       }
 
       // Kick off the real AI pipeline; the analysis page streams live progress.
-      void runAnalysisJob({ data: { jobId: job.id } }).catch(() => undefined);
+      void runAnalysisJob({ data: { jobId: job.id, metrics } }).catch(() => undefined);
 
       navigate({ to: "/analysis/$jobId", params: { jobId: job.id } });
       return;
