@@ -67,7 +67,7 @@ function UploadPage() {
       return;
     }
     if (f.size > MAX_BYTES) {
-      setError("For audio-first analysis, choose a file under 20 MB. Larger files cannot be heard by the analysis yet.");
+      setError("Choose a file under 20 MB for browser audio measurement.");
       return;
     }
     setFile(f);
@@ -176,7 +176,7 @@ function UploadPage() {
           <div className="text-xs uppercase tracking-wider text-muted-foreground">New analysis</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Upload your track</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Add your audio and a title. UNMUTE listens first; you can shape the findings afterward. MP3, WAV or M4A, up to 20 MB.
+            Add your audio and a title. UNMUTE measures the recording on your device, then uses the summary for guidance. MP3, WAV or M4A, up to 20 MB.
           </p>
         </div>
 

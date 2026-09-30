@@ -248,10 +248,10 @@ async function callGemini(parts: Array<Record<string, unknown>>, apiKey: string,
     const providerError = await res.json().catch(() => null) as { error?: { message?: string; status?: string } } | null;
     console.error("Gemini request failed", res.status, providerError?.error?.status, providerError?.error?.message?.slice(0, 700));
     if (res.status === 429) throw new Error("Gemini rate limit reached. Please retry shortly.");
-    if (res.status === 400) throw new Error("Gemini could not process this recording. Try a different MP3, WAV or M4A file.");
+    if (res.status === 400) throw new Error("Gemini rejected this report request. Your audio is safe; please try again later.");
     if (res.status === 401 || res.status === 403) throw new Error("Gemini access failed. Check the saved API key and its permissions.");
     if (res.status === 503) throw new Error("Gemini is busy right now. Your report is unchanged; please retry shortly.");
-    if (res.status === 404) throw new Error("Neither requested Gemini Flash model is available for this key. Your report is unchanged.");
+    if (res.status === 404) throw new Error("Gemini 2.5 Flash and 1.5 Flash are unavailable for this API key. Your recording is safe, but analysis cannot finish with the requested models.");
     throw new Error(`Gemini analysis unavailable (${res.status}). Please retry.`);
   }
   const json = await res.json();
@@ -276,7 +276,7 @@ BPM, key, mood, lyrics, vocal presence and instruments: not measured
 Estimated level-change boundaries, not verified musical sections: ${audio.sections.map(s => `${s.label} ${Math.round(s.startSec)}–${Math.round(s.endSec)}s (${s.note})`).join(" | ")}`;
 
   const { value: result, model } = await callGemini([
-    { text: `${contextBlock(track)}\n\n${audioBlock}\n\nReturn the full six-phase analysis and Pit Wall telemetry. For telemetry.critical_flag.timestamp, use ONLY one of these measured level segment start times: ${audio?.sections.map((s) => timeLabel(s.startSec)).join(", ") || "none"}. Use m:ss. This is an arrangement attention point, not a detected dip or clipping event. The hook window must match the hook startSec and endSec, expressed as m:ss–m:ss. release_score is a subjective AI readiness assessment from 0 to 100, never a measured outcome. Give a surgical mix/arrangement action at that timestamp and a practical release action for the chosen platform; include actions in improvements and strategy.\n\nReturn strict JSON only.` },
+    { text: `${contextBlock(track)}\n\n${audioBlock}\n\nReturn the full six-phase analysis and Pit Wall telemetry. For telemetry.critical_flag.timestamp, use ONLY one of these measured level segment start times: ${audio.sections.map((s) => timeLabel(s.startSec)).join(", ")}. Use m:ss. This is an AI-selected attention point from estimated level segments, not a confirmed musical transition or clipping event. The hook window must match the hook startSec and endSec, expressed as m:ss–m:ss. release_score is a subjective AI readiness assessment from 0 to 100, never a measured outcome. Give a surgical mix/arrangement action at that timestamp and a practical release action for the chosen platform; include actions in improvements and strategy.\n\nReturn strict JSON only.` },
   ], apiKey, `You are UNMUTE Pit Wall Telemetry, a music intelligence co-partner for independent producers.
 Produce a complete six-phase analysis grounded strictly in the browser-measured sample peak, estimated loudness, level-change boundaries, supplied lyrics, metadata and intention. No recording bytes are supplied.
 Never imply you heard the recording. Do not identify musical section names, genre, mood, instruments, vocals, BPM or key from level data alone. If lyrics are absent, say lyrical and genre readings are unknown. Quoted hook lines must be verbatim from the lyrics when lyrics are supplied.

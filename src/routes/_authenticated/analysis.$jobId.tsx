@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_authenticated/analysis/$jobId")({
 const STAGES = [
   "Intake",
   "Preprocessing",
-  "Listening",
+  "Signal analysis",
   "Hook detection",
   "Audience modelling",
   "Strategy synthesis",
@@ -116,7 +116,7 @@ function AnalysisPage() {
         <div className="anim-fade-up text-center">
           <div className="text-xs uppercase tracking-wider text-muted-foreground">Analysis</div>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">
-            {done ? "Analysis complete" : failed ? "Analysis interrupted" : "Listening to your track"}
+             {done ? "Analysis complete" : failed ? "Analysis interrupted" : "Analyzing your track"}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
             {done
