@@ -30,6 +30,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
   const [hovered, setHovered] = useState<number | null>(null);
   const [waveform, setWaveform] = useState<number[]>([]);
 
+  const measured = audio?.source === "browser-dsp";
   const sections = useMemo(() => (audio?.sections ?? [])
     .filter((s) => Number.isFinite(s.startSec) && Number.isFinite(s.endSec) && s.endSec > s.startSec)
     .sort((a, b) => a.startSec - b.startSec), [audio]);
@@ -141,7 +142,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
           <>
             <div className="mb-5 flex items-center justify-between gap-3">
               <h3 className="font-mono text-xs uppercase text-text-lcd">AI Inferred Profile</h3>
-              <StatusPill appearance="inline">NOT A DSP MEASUREMENT</StatusPill>
+              <StatusPill appearance="inline">{measured ? "NOT INFERRED FROM AUDIO LEVELS" : "NOT A DSP MEASUREMENT"}</StatusPill>
             </div>
             <div className="grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-surface-border bg-surface-border">
               {inferred.map((item) => (
@@ -162,13 +163,13 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
           <>
             <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-mono text-xs uppercase text-text-lcd">Measured Audio</h3>
-              <StatusPill>Requires audio DSP pass</StatusPill>
+              <StatusPill>{measured ? "BROWSER SIGNAL ANALYSIS" : "Requires audio DSP pass"}</StatusPill>
             </div>
             <div className="divide-y divide-surface-border border-y border-surface-border">
-              {[["Integrated LUFS", "LUFS-I"], ["Dynamic Range delta", "dB"], ["True Peak", "dBTP"]].map(([label, unit]) => (
+              {[["Integrated LUFS estimate", "LUFS", measured && audio.integratedLufs != null ? String(audio.integratedLufs) : "--"], ["Sample peak", "dBFS", measured ? String(audio.samplePeakDbfs) : "--"], ["True Peak", "dBTP", "--"]].map(([label, unit, value]) => (
                 <div key={label} className="flex items-center justify-between gap-4 py-5">
                   <span className="text-xs text-text-muted-steel">{label}</span>
-                  <span className="font-mono text-xl tabular-nums text-text-lcd">-- <span className="text-xs text-text-muted-steel">{unit}</span></span>
+                  <span className="font-mono text-xl tabular-nums text-text-lcd">{value} <span className="text-xs text-text-muted-steel">{unit}</span></span>
                 </div>
               ))}
             </div>
@@ -178,7 +179,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
 
       <section aria-label="Sonic arrangement timeline">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-          <div><h3 className="text-lg font-semibold">Sonic timeline</h3><p className="mt-1 text-xs text-text-muted-steel">Arrangement positions are AI-inferred; markers indicate section transitions, not measured transients.</p></div>
+          <div><h3 className="text-lg font-semibold">Sonic timeline</h3><p className="mt-1 text-xs text-text-muted-steel">{measured ? "Segments mark estimated level changes, not confirmed musical sections or transients." : "Arrangement positions are AI-inferred; markers indicate section transitions, not measured transients."}</p></div>
           <span className="font-mono text-xs tabular-nums text-text-muted-steel">{formatTime(time)} / {formatTime(duration || timelineEnd)}</span>
         </div>
         <div className="rounded-md border border-surface-border bg-surface-panel p-4 md:p-6">
@@ -201,11 +202,11 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
       <FindingReveal
         category={section ? `${section.label} / ${formatTime(section.startSec)}–${formatTime(section.endSec)}` : "Track finding"}
         takeaway={section?.note || result.phase1.theme}
-        explanation={section ? `AI-inferred arrangement: ${section.label} from ${formatTime(section.startSec)} to ${formatTime(section.endSec)}. ${audio?.productionNotes || result.phase1.producerNote}` : audio?.productionNotes || result.phase1.producerNote}
+        explanation={section ? `${measured ? "Browser-detected level segment" : "AI-inferred arrangement"}: ${section.label} from ${formatTime(section.startSec)} to ${formatTime(section.endSec)}. ${audio?.productionNotes || result.phase1.producerNote}` : audio?.productionNotes || result.phase1.producerNote}
         expanded={expanded}
         onExpandedChange={setExpanded}
       />
-      {result.telemetry && <div className="border-t border-surface-border pt-5"><StatusPill tone="amber">PIT WALL / ARRANGEMENT {result.telemetry.critical_flag.timestamp}</StatusPill><p className="mt-3 text-base text-text-lcd">{result.telemetry.critical_flag.headline}</p><p className="mt-2 text-sm text-text-muted-steel">{result.telemetry.critical_flag.tactical_action}</p><p className="mt-2 text-xs text-text-muted-steel">AI-selected section transition; not a measured volume drop.</p></div>}
+      {result.telemetry && <div className="border-t border-surface-border pt-5"><StatusPill tone="amber">PIT WALL / {measured ? "LEVEL SEGMENT" : "ARRANGEMENT"} {result.telemetry.critical_flag.timestamp}</StatusPill><p className="mt-3 text-base text-text-lcd">{result.telemetry.critical_flag.headline}</p><p className="mt-2 text-sm text-text-muted-steel">{result.telemetry.critical_flag.tactical_action}</p><p className="mt-2 text-xs text-text-muted-steel">{measured ? "AI-selected level boundary; not a confirmed musical section or clipping event." : "AI-selected section transition; not a measured volume drop."}</p></div>}
     </div>
   );
 }

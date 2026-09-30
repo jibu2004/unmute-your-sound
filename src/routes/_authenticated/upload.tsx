@@ -5,6 +5,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { saveAudioFile } from "@/lib/audio-store";
 import { supabase } from "@/integrations/supabase/client";
 import { runAnalysisJob } from "@/lib/analysis.functions";
+import { processAudio } from "@/lib/audio-processor";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/upload")({
@@ -32,20 +33,6 @@ function extensionOf(file: File) {
   return "mp3";
 }
 
-function readDuration(file: File): Promise<number | null> {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const audio = new Audio();
-    const done = (value: number | null) => {
-      URL.revokeObjectURL(url);
-      resolve(value);
-    };
-    audio.onloadedmetadata = () => done(Number.isFinite(audio.duration) ? audio.duration : null);
-    audio.onerror = () => done(null);
-    audio.src = url;
-  });
-}
-
 function UploadPage() {
   const navigate = useNavigate();
   const [drag, setDrag] = useState(false);
@@ -66,7 +53,7 @@ function UploadPage() {
       return;
     }
     if (f.size > MAX_BYTES) {
-      setError("For audio-first analysis, choose a file under 20 MB. Larger files cannot be heard by the analysis yet.");
+      setError("Choose a file under 20 MB for browser audio measurement.");
       return;
     }
     setFile(f);
@@ -87,6 +74,9 @@ function UploadPage() {
       const { data: userData } = await supabase.auth.getUser();
       const userId = userData.user?.id;
       if (!userId) throw new Error("Your session expired. Please sign in again.");
+
+      setStageLabel("Measuring audio…");
+      const metrics = await processAudio(file);
 
       setStageLabel("Creating track…");
       const { data: inserted, error: insertError } = await supabase
@@ -114,7 +104,6 @@ function UploadPage() {
       objectKey = key;
 
       setStageLabel("Saving details…");
-      const duration = await readDuration(file);
       const { error: updateError } = await supabase
         .from("tracks")
         .update({
@@ -122,7 +111,7 @@ function UploadPage() {
           original_filename: file.name,
           mime_type: file.type || null,
           file_size_bytes: file.size,
-          duration_seconds: duration,
+          duration_seconds: metrics.durationSeconds,
         })
         .eq("id", trackId);
       if (updateError) throw new Error(updateError.message);
@@ -149,7 +138,7 @@ function UploadPage() {
       }
 
       // Kick off the real AI pipeline; the analysis page streams live progress.
-      void runAnalysisJob({ data: { jobId: job.id } }).catch(() => undefined);
+      void runAnalysisJob({ data: { jobId: job.id, metrics } }).catch(() => undefined);
 
       navigate({ to: "/analysis/$jobId", params: { jobId: job.id } });
       return;
@@ -172,7 +161,7 @@ function UploadPage() {
           <div className="text-xs uppercase tracking-wider text-muted-foreground">New analysis</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Upload your track</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Add your audio and a title. UNMUTE listens first; you can shape the findings afterward. MP3, WAV or M4A, up to 20 MB.
+            Add your audio and a title. UNMUTE measures the recording on your device, then uses the summary for guidance. MP3, WAV or M4A, up to 20 MB.
           </p>
         </div>
 
