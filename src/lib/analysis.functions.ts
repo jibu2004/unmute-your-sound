@@ -3,9 +3,8 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { FullAnalysis } from "./analysis-types";
 import type { AudioMetrics } from "./analysis.server";
+import { validateAudioMetrics } from "./audio-metrics";
 import type { Json } from "@/integrations/supabase/types";
-
-const MAX_AI_AUDIO_BYTES = 20 * 1024 * 1024;
 
 export type StoredAnalysis = {
   jobId: string;
@@ -27,7 +26,7 @@ export type StoredAnalysis = {
 
 export const runAnalysisJob = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => z.object({ jobId: z.string().uuid() }).parse(data))
+  .inputValidator((data: unknown) => z.object({ jobId: z.string().uuid(), metrics: z.unknown() }).parse(data))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const apiKey = process.env["AI_API_KEY"];
@@ -48,6 +47,8 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
       .maybeSingle();
     if (trackError) throw new Error(trackError.message);
     if (!track || !track.storage_path) throw new Error("Track audio is not ready yet.");
+    const audio = validateAudioMetrics(data.metrics);
+    if (track.duration_seconds && Math.abs(track.duration_seconds - audio.durationSeconds) > 3) throw new Error("Audio duration does not match the uploaded track.");
 
     const stage = async (
       status: string,
@@ -74,13 +75,7 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
         })
         .eq("id", job.id);
 
-      const { data: fileBlob, error: dlError } = await supabase.storage
-        .from("tracks")
-        .download(track.storage_path);
-      if (dlError || !fileBlob) throw new Error(dlError?.message || "Could not read the uploaded audio.");
-
-      const buffer = await fileBlob.arrayBuffer();
-      const { listenToAudio, interpretTrack } = await import("./analysis.server");
+      const { interpretTrack } = await import("./analysis.server");
 
       const trackContext = {
         title: track.title,
@@ -97,15 +92,8 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
 
       await stage("listening", 28, 3, "Listening");
 
-      if (buffer.byteLength > MAX_AI_AUDIO_BYTES) throw new Error("Audio-first analysis supports files up to 20 MB. Please upload a smaller file.");
-      const audio = await listenToAudio(
-        apiKey,
-        { buffer, mimeType: track.mime_type, filename: track.original_filename },
-        trackContext,
-      );
-
       await stage("interpreting", 62, 4, "Interpreting");
-      const result = await interpretTrack(apiKey, trackContext, audio);
+      const { report: result, model } = await interpretTrack(apiKey, trackContext, audio);
 
       await stage("strategizing", 85, 5, "Strategy");
 
@@ -116,7 +104,7 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
           user_id: userId,
           result: result as unknown as Json,
           audio: (audio ?? null) as unknown as Json,
-          model: "gemini-3.8-flash",
+          model,
           audio_analyzed: Boolean(audio),
         },
         { onConflict: "job_id" },
@@ -228,7 +216,7 @@ export const refineAnalysis = createServerFn({ method: "POST" })
     const audio = row.audio as unknown as AudioMetrics;
     let result: FullAnalysis;
     try {
-      result = await interpretTrack(apiKey, {
+      const interpreted = await interpretTrack(apiKey, {
       title: track.title,
       artistName: details.artist_name, genre: details.genre,
       targetAudience: details.target_audience, targetPlatforms: details.target_platforms,
@@ -236,6 +224,7 @@ export const refineAnalysis = createServerFn({ method: "POST" })
       lyrics: details.lyrics, artistIntention: details.artist_intention,
       durationSeconds: track.duration_seconds,
       }, audio);
+      result = interpreted.report;
     } catch (err) {
       return { updated: null, error: err instanceof Error ? err.message : "Gemini is unavailable. Your report is unchanged; please retry." };
     }
