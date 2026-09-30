@@ -59,7 +59,7 @@ export function InsightsReview({ data, onUpdated }: { data: StoredAnalysis; onUp
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold">Your perspective</h2>
-          <p className="mt-1 text-sm text-muted-foreground">The first reading comes from the audio. Correct it or add your goals to refine the report.</p>
+           <p className="mt-1 text-sm text-muted-foreground">The first reading uses measured audio levels, not a full listen. Add your goals or lyrics to refine the report.</p>
         </div>
         <Button type="button" variant="outline" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="refine-details">
           {open ? <ChevronUp /> : <ChevronDown />} {open ? "Hide details" : "Refine analysis"}

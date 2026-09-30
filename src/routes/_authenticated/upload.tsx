@@ -33,20 +33,6 @@ function extensionOf(file: File) {
   return "mp3";
 }
 
-function readDuration(file: File): Promise<number | null> {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const audio = new Audio();
-    const done = (value: number | null) => {
-      URL.revokeObjectURL(url);
-      resolve(value);
-    };
-    audio.onloadedmetadata = () => done(Number.isFinite(audio.duration) ? audio.duration : null);
-    audio.onerror = () => done(null);
-    audio.src = url;
-  });
-}
-
 function UploadPage() {
   const navigate = useNavigate();
   const [drag, setDrag] = useState(false);
@@ -118,7 +104,6 @@ function UploadPage() {
       objectKey = key;
 
       setStageLabel("Saving details…");
-      const duration = await readDuration(file);
       const { error: updateError } = await supabase
         .from("tracks")
         .update({
@@ -126,7 +111,7 @@ function UploadPage() {
           original_filename: file.name,
           mime_type: file.type || null,
           file_size_bytes: file.size,
-          duration_seconds: duration,
+          duration_seconds: metrics.durationSeconds,
         })
         .eq("id", trackId);
       if (updateError) throw new Error(updateError.message);

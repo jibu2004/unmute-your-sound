@@ -34,6 +34,8 @@ export async function processAudio(file: Blob): Promise<AudioMetrics> {
     // Browser resampling may vary; label this estimate, not certification-grade LUFS.
     let integratedLufs: number | null = null;
     try {
+      // Avoid allocating another full-length, resampled buffer for long recordings.
+      if (duration > 180) throw new Error("Long recording; loudness estimate unavailable.");
       const offline = new OfflineAudioContext(numberOfChannels, Math.ceil(duration * 48000), 48000);
       const source = offline.createBufferSource();
       source.buffer = decoded;

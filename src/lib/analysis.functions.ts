@@ -2,8 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { FullAnalysis } from "./analysis-types";
-import type { AudioMetrics } from "./analysis.server";
-import { validateAudioMetrics } from "./audio-metrics";
+import { validateAudioMetrics, type AudioMetrics } from "./audio-metrics";
 import type { Json } from "@/integrations/supabase/types";
 
 export type StoredAnalysis = {
@@ -90,7 +89,7 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
         durationSeconds: track.duration_seconds,
       };
 
-      await stage("listening", 28, 3, "Listening");
+      await stage("listening", 28, 3, "Signal summary ready");
 
       await stage("interpreting", 62, 4, "Interpreting");
       const { report: result, model } = await interpretTrack(apiKey, trackContext, audio);
@@ -213,7 +212,12 @@ export const refineAnalysis = createServerFn({ method: "POST" })
       artist_intention: data.artistIntention.trim() || null,
     };
     const { interpretTrack } = await import("./analysis.server");
-    const audio = row.audio as unknown as AudioMetrics;
+    let audio: AudioMetrics;
+    try {
+      audio = validateAudioMetrics(row.audio);
+    } catch {
+      return { updated: null, error: "This older report has no browser-measured summary. Its saved report is unchanged; upload a new recording to use metrics-only refinement." };
+    }
     let result: FullAnalysis;
     try {
       const interpreted = await interpretTrack(apiKey, {

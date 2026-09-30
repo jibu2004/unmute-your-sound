@@ -217,7 +217,7 @@ Known duration (seconds): ${t.durationSeconds ?? "(unknown)"}
 
 Lyrics:
 """
-${t.lyrics?.trim() || "(not provided — derive lyrical reading from the audio itself)"}
+${t.lyrics?.trim() || "(not provided — lyrical meaning cannot be assessed)"}
 """`;
 }
 
@@ -280,7 +280,7 @@ Estimated level-change boundaries, not verified musical sections: ${audio.sectio
   ], apiKey, `You are UNMUTE Pit Wall Telemetry, a music intelligence co-partner for independent producers.
 Produce a complete six-phase analysis grounded strictly in the browser-measured sample peak, estimated loudness, level-change boundaries, supplied lyrics, metadata and intention. No recording bytes are supplied.
 Never imply you heard the recording. Do not identify musical section names, genre, mood, instruments, vocals, BPM or key from level data alone. If lyrics are absent, say lyrical and genre readings are unknown. Quoted hook lines must be verbatim from the lyrics when lyrics are supplied.
-When no lyrics are supplied, do not claim an audible hook; describe a candidate listening window based on a measured level segment only. When no genre is supplied, offer a genre reading without implying alignment to an artist-declared genre. Treat audience affinity, platform fit and scores as qualitative estimates, not measured reach; projectedReach must explicitly say "Not measured" rather than inventing numbers. Artist intention and release goals must not be inferred as facts if absent.
+When no lyrics are supplied, do not claim an audible hook; describe a candidate audition window based on an estimated level segment only. When no genre is supplied, say genre is unknown, not that it aligns with any declared genre. Treat audience affinity, platform fit and scores as qualitative speculative estimates, not measured reach; projectedReach must explicitly say "Not measured" rather than inventing numbers. Artist intention and release goals must not be inferred as facts if absent.
  Hook timestamps must fall inside the measured level segments listed. Never claim a detected energy drop or transient without measured DSP data. Give surgical, actionable mixing and tactical release steps, not generic filler. Never hallucinate numbers. Return only JSON matching the schema.`, analysisSchema);
   const validated = fullReportSchema.safeParse(result);
   if (!validated.success) throw new Error("Gemini returned an incomplete report. Please retry.");
