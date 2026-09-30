@@ -14,4 +14,5 @@
 - [x] Make Hook audio readiness visible, prevent premature playback, and verify play, hook jump, and full-track scrubbing with a saved song.
 - [x] Connect the saved Gemini key to analysis, validate structured Pit Wall guidance, and show it across the report and Hook Monitor.
 - [x] Keep saved reports visible and show retryable status when Gemini is unavailable during refinement or initial analysis.
-- [ ] Replace raw-audio Gemini listening with browser signal summary and verify requested Flash model availability and retry flow.
+- [x] Replace raw-audio Gemini listening with browser signal summary; verify signed-in upload, unavailable-model message, and retry.
+- [ ] Complete a generated six-phase report once Gemini 2.5 Flash or 1.5 Flash becomes available to the saved key, or the owner explicitly approves another model. Both requested models currently return 404.
