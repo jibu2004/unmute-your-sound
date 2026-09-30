@@ -222,23 +222,27 @@ ${t.lyrics?.trim() || "(not provided — lyrical meaning cannot be assessed)"}
 }
 
 async function callGemini(parts: Array<Record<string, unknown>>, apiKey: string, system: string, schema: object): Promise<{ value: unknown; model: string }> {
+  const requestBody = JSON.stringify({
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [{ role: "user", parts }],
+    generationConfig: { responseMimeType: "application/json", responseSchema: geminiSchema(schema) },
+  });
   let res: Response | undefined;
   let model: string = MODELS[0];
   for (const candidate of MODELS) {
     model = candidate;
     for (let attempt = 0; attempt < 2; attempt++) {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${candidate}:generateContent`, {
-    method: "POST",
-    headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: "user", parts }],
-      generationConfig: { responseMimeType: "application/json", responseSchema: geminiSchema(schema) },
-    }),
-    });
-    if (res.status === 404 && candidate === MODELS[0]) break;
-    if (res.status !== 503 && res.status !== 429) break;
-    if (attempt < 1) await new Promise((resolve) => setTimeout(resolve, 1000));
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${candidate}:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+        body: requestBody,
+      });
+      if (res.status === 404 && candidate === MODELS[0]) break;
+      if (res.status !== 503 && res.status !== 429) break;
+      if (attempt < 1) {
+        const retryAfter = Number(res.headers.get("Retry-After"));
+        await new Promise((resolve) => setTimeout(resolve, Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 8000) : 1000));
+      }
     }
     // Fallback only when the primary model is unavailable, not for rate limits or refusals.
     if (res?.status !== 404) break;

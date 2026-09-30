@@ -174,6 +174,7 @@ function Insights() {
             })} />}
             {active.key === "hook" && (
               <HookPhase
+                measured={data.audio?.source === "browser-dsp"}
                 result={result}
                 trackId={data.trackId}
                 trackTitle={input.trackName}
