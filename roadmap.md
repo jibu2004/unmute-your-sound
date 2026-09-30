@@ -15,4 +15,6 @@
 - [x] Connect the saved Gemini key to analysis, validate structured Pit Wall guidance, and show it across the report and Hook Monitor.
 - [x] Keep saved reports visible and show retryable status when Gemini is unavailable during refinement or initial analysis.
 - [x] Replace raw-audio Gemini listening with browser signal summary; verify signed-in upload, unavailable-model message, and retry.
-- [ ] Complete a generated six-phase report once Gemini 2.5 Flash or 1.5 Flash becomes available to the saved key, or the owner explicitly approves another model. Both requested models currently return 404.
+- [x] Test the saved Gemini key directly against gemini-2.0-flash; Google returns 404, not 200.
+- [x] Target gemini-2.0-flash with gemini-1.5-flash fallback, and restrict newly generated reports to supported signal evidence and unavailable states.
+- [ ] Complete a signed-in upload-to-report test when the owner approves a model available to this key. Both requested models return 404, so generation cannot complete yet.

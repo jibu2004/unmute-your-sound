@@ -57,8 +57,10 @@ export type ConsistencyStrategy = {
 };
 
 export type FullAnalysis = {
+  source?: "signal-only";
+  signal?: { dynamics: string; loudness: string; timing: string; structure: string };
   telemetry?: {
-    release_score: number;
+    release_score: number | null;
     critical_flag: { timestamp: string; headline: string; tactical_action: string };
     platform_fit: { platform: string; hook_window: string; rationale: string };
   };

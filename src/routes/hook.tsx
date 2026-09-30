@@ -90,7 +90,7 @@ function HookPage() {
             </div>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight md:text-4xl">{trackName}</h1>
             <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-              Play the full track and drag the playhead anywhere. The AI-detected hook stays highlighted — jump
+               Play the full track and drag the playhead anywhere. The {analysis.source === "signal-only" ? "estimated level segment" : "AI-selected hook"} stays highlighted — jump
               straight to it or loop it.
             </p>
           </div>
@@ -112,8 +112,8 @@ function HookPage() {
 
         {/* Stat strip */}
         <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label="Release readiness · AI assessment" value={analysis?.telemetry ? `${Math.round(analysis.telemetry.release_score)}` : "--"} suffix={analysis?.telemetry ? "/100" : undefined} accent="primary" />
-          <Stat label="Hook potential · AI estimate" value={analysis ? `${Math.round(hook.hookScore)}` : "--"} suffix={analysis ? "/100" : undefined} accent="highlight" />
+           <Stat label="Release readiness · AI assessment" value={analysis.telemetry?.release_score != null ? `${Math.round(analysis.telemetry.release_score)}` : "--"} suffix={analysis.telemetry?.release_score != null ? "/100" : undefined} accent="primary" />
+           <Stat label="Hook potential · AI estimate" value={analysis.source === "signal-only" ? "--" : `${Math.round(hook.hookScore)}`} suffix={analysis.source === "signal-only" ? undefined : "/100"} accent="highlight" />
           <Stat
             label="Hook window"
             value={`${formatTime(hook.startSec)}–${formatTime(hook.endSec)}`}
@@ -136,14 +136,14 @@ function HookPage() {
         </section>
 
         {analysis?.telemetry && <section className="mt-6 grid gap-4 border-y border-border py-5 md:grid-cols-2">
-          <div><p className="text-xs uppercase text-accent-amber">Arrangement attention · {analysis.telemetry.critical_flag.timestamp}</p><h2 className="mt-2 text-lg text-text-lcd">{analysis.telemetry.critical_flag.headline}</h2><p className="mt-2 text-sm text-text-muted-steel">{analysis.telemetry.critical_flag.tactical_action}</p><p className="mt-2 text-xs text-text-muted-steel">AI-selected section transition, not a measured dip.</p></div>
+           <div><p className="text-xs uppercase text-accent-amber">{analysis.source === "signal-only" ? "Level segment" : "Arrangement attention"} · {analysis.telemetry.critical_flag.timestamp}</p><h2 className="mt-2 text-lg text-text-lcd">{analysis.telemetry.critical_flag.headline}</h2><p className="mt-2 text-sm text-text-muted-steel">{analysis.telemetry.critical_flag.tactical_action}</p><p className="mt-2 text-xs text-text-muted-steel">{analysis.source === "signal-only" ? "Browser-estimated level segment, not a musical section or detected hook." : "AI-selected section transition, not a measured dip."}</p></div>
           <div><p className="text-xs uppercase text-accent-cyan">Release suggestion · {analysis.telemetry.platform_fit.platform}</p><p className="mt-2 text-sm text-text-lcd">Hook window {analysis.telemetry.platform_fit.hook_window}</p><p className="mt-2 text-sm text-text-muted-steel">{analysis.telemetry.platform_fit.rationale}</p></div>
         </section>}
 
         {/* Hook detail */}
         <section className="mt-6 grid gap-4 md:grid-cols-[1.4fr_1fr]">
           <div className="rounded-2xl border border-border/60 glass-card p-6">
-            <div className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground">Strongest hook</div>
+             <div className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground">{analysis.source === "signal-only" ? "Segment to audition" : "Strongest hook"}</div>
             <blockquote
               className="mt-3 border-l-2 pl-4 text-2xl font-medium leading-snug text-foreground"
               style={{ borderColor: "var(--studio-amber)" }}
@@ -154,11 +154,11 @@ function HookPage() {
           </div>
           <div className="rounded-2xl border border-border/60 glass-card p-6">
             <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.25em] text-primary">
-              <Zap className="h-3.5 w-3.5" /> Why it holds attention
+               <Zap className="h-3.5 w-3.5" /> {analysis.source === "signal-only" ? "Signal checks" : "Why it holds attention"}
             </div>
             <ul className="mt-4 space-y-3 text-sm">
-              <Reason value={Math.round(hook.hookScore)} label="Hook strength" color="var(--studio-amber)" />
-              <Reason value={Math.round(hook.replayPotential)} label="Replay potential" color="var(--studio-cyan)" />
+               {analysis.source !== "signal-only" && <Reason value={Math.round(hook.hookScore)} label="Hook strength" color="var(--studio-amber)" />}
+               {analysis.source !== "signal-only" && <Reason value={Math.round(hook.replayPotential)} label="Replay potential" color="var(--studio-cyan)" />}
               <Reason
                 value={Math.round(((hook.endSec - hook.startSec) / Math.max(fallbackDuration, 1)) * 100)}
                 label="Share of track"

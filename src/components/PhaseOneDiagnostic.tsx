@@ -124,7 +124,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
     { label: "BPM", value: audio?.bpm != null && Number.isFinite(audio.bpm) ? String(Math.round(audio.bpm)) : "--" },
     { label: "Key", value: audio?.musicalKey || "--" },
     { label: "Energy", value: energy != null ? `${energy} / 100` : "--", meter: energy },
-    { label: "Mood", value: result.phase1.moodSignature?.join(" · ") || "--" },
+    { label: "Mood", value: result.source === "signal-only" ? "Not assessed" : result.phase1.moodSignature?.join(" · ") || "--" },
   ];
 
   return (
@@ -142,7 +142,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
           <>
             <div className="mb-5 flex items-center justify-between gap-3">
               <h3 className="font-mono text-xs uppercase text-text-lcd">AI Inferred Profile</h3>
-              <StatusPill appearance="inline">{measured ? "NOT INFERRED FROM AUDIO LEVELS" : "NOT A DSP MEASUREMENT"}</StatusPill>
+             <StatusPill appearance="inline">{measured ? "NOT INFERRED FROM AUDIO LEVELS" : "NOT A DSP MEASUREMENT"}</StatusPill>
             </div>
             <div className="grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-surface-border bg-surface-border">
               {inferred.map((item) => (
@@ -176,6 +176,10 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
           </>
         }
       />
+
+       {result.signal && <section aria-label="Signal interpretation" className="grid gap-4 border-y border-surface-border py-5 sm:grid-cols-2">
+         {Object.entries(result.signal).map(([label, value]) => <div key={label}><h3 className="font-mono text-xs uppercase text-accent-cyan">{label === "structure" ? "Level structure" : label}</h3><p className="mt-2 text-sm text-text-lcd">{value}</p></div>)}
+       </section>}
 
       <section aria-label="Sonic arrangement timeline">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
