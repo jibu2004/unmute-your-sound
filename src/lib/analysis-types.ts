@@ -31,7 +31,7 @@ export type AudienceAnalysis = {
 };
 
 export type PlatformFit = {
-  platform: "Spotify" | "YouTube" | "TikTok" | "Instagram Reels" | "SoundCloud" | "Apple Music";
+  platform: "Spotify" | "YouTube" | "TikTok" | "Instagram Reels" | "SoundCloud" | "Apple Music" | "Club / DJ sets";
   score: number; // 0-100
   reason: string;
   projectedReach: string; // human label e.g. "10k–50k"
