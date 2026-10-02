@@ -41,7 +41,7 @@ export function validateAudioMetrics(value: unknown): AudioMetrics {
   if (!value || typeof value !== "object") throw new Error("Audio measurements are missing.");
   const m = value as Partial<AudioMetrics>;
   if (m.source !== "browser-dsp" || !Number.isFinite(m.durationSeconds) || (m.durationSeconds ?? 0) <= 0 || (m.durationSeconds ?? 0) > 18000 ||
-    !Number.isFinite(m.samplePeakDbfs) || (m.samplePeakDbfs ?? 0) > 0 || (m.samplePeakDbfs ?? 0) < -150 ||
+    !Number.isFinite(m.samplePeakDbfs) || (m.samplePeakDbfs ?? 0) > 12 || (m.samplePeakDbfs ?? 0) < -150 ||
     (m.musicalKey != null && (typeof m.musicalKey !== "string" || !/^[A-G]#? (major|minor)$/.test(m.musicalKey))) ||
     (m.mood != null && (typeof m.mood !== "string" || m.mood.length > 60)) ||
     !Array.isArray(m.sections) || m.sections.length < 1 || m.sections.length > 8 ||
