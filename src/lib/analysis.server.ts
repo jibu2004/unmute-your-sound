@@ -105,7 +105,7 @@ export function groundCards(cards: InsightCard[], telemetry: Telemetry): Insight
     for (const t of all.matchAll(/(\d+):(\d{2})/g)) if (!timeOk(t[1], t[2])) return false;
     const stripped = all.replace(/\d+:\d{2}/g, " ");
     const nums = [...stripped.matchAll(/-?\d+(?:\.\d+)?/g)].map(m => Number(m[0]));
-    return nums.every(n => known(n) || (Number.isInteger(n) && Math.abs(n) <= 4)); // allow tiny counts like "2 dB"? no — only 0–4 step counts
+    return nums.every(n => known(n) || (Number.isInteger(n) && Math.abs(n) <= 4)); // allow small step counts (e.g. "1–2 dB")
   });
 }
 
