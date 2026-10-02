@@ -4,7 +4,10 @@ import { Sparkles, CheckCircle2, Users, Target, Wand2, Repeat, ArrowRight, Arrow
 import { AppHeader } from "@/components/AppHeader";
 import type { FullAnalysis } from "@/lib/analysis-types";
 import type { AudioMetrics } from "@/lib/analysis.server";
-import { getAnalysisResult, getLatestAnalysis, type StoredAnalysis } from "@/lib/analysis.functions";
+import { getAnalysisResult, getLatestAnalysis, getTrackAudioUrl, runAnalysisJob, type StoredAnalysis } from "@/lib/analysis.functions";
+import { retryAnalysisJob } from "@/lib/tracks.functions";
+import { processAudio } from "@/lib/audio-processor";
+import { RotateCw } from "lucide-react";
 import { HookPhase, AudiencePhase, PlatformsPhase, ImprovementsPhase, ConsistencyPhase } from "@/components/RemainingPhases";
 import { Button } from "@/components/ui/button";
 import { InsightsReview } from "@/components/InsightsReview";
@@ -59,6 +62,27 @@ function Insights() {
   const search = Route.useSearch();
   const [data, setData] = useState<Stored | null>(null);
   const [missing, setMissing] = useState(false);
+  const [rerun, setRerun] = useState<string | null>(null);
+
+  async function rerunAnalysis() {
+    if (!data?.trackId || rerun) return;
+    try {
+      setRerun("Measuring audio…");
+      const signed = await getTrackAudioUrl({ data: { trackId: data.trackId } });
+      if (!signed.url) throw new Error("Audio is unavailable. Please upload the track again.");
+      const res = await fetch(signed.url);
+      if (!res.ok) throw new Error("Could not load your audio. Please retry.");
+      const declared = data.audio?.vocalPresence?.startsWith("Vocal") ? "Vocal" : data.audio?.vocalPresence?.startsWith("Instrumental") ? "Instrumental" : null;
+      const metrics = await processAudio(await res.blob(), { vocalPresence: declared });
+      const jobId = data.report.jobId;
+      await retryAnalysisJob({ data: { jobId } });
+      void runAnalysisJob({ data: { jobId, metrics } }).catch(() => undefined);
+      navigate({ to: "/analysis/$jobId", params: { jobId } });
+    } catch (err) {
+      setRerun(null);
+      alert(err instanceof Error ? err.message : "Re-run failed.");
+    }
+  }
 
   const activeIdx = PHASES.findIndex((p) => p.key === (search.phase || "processing"));
   const active = PHASES[activeIdx === -1 ? 0 : activeIdx];
@@ -130,6 +154,9 @@ function Insights() {
           <h1 className="mt-1 text-3xl font-semibold tracking-tight md:text-4xl">
             {input.trackName}, <span className="text-accent-cyan">unmuted</span>
           </h1>
+          <Button type="button" variant="outline" onClick={rerunAnalysis} disabled={!!rerun || !data.trackId} className="mt-4 border-surface-border text-text-lcd">
+            <RotateCw className={`h-4 w-4 ${rerun ? "animate-spin" : ""}`} /> {rerun ?? "Re-run analysis"}
+          </Button>
         </div>
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
