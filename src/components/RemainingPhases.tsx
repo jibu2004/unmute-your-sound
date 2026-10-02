@@ -38,19 +38,36 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(trackId));
   const [expanded, setExpanded] = useState(false);
-  useEffect(() => {
-    if (!trackId) { setLoading(false); return; }
-    let active = true;
-    setLoading(true);
-    getTrackAudioUrl({ data: { trackId } }).then(({ url }) => { if (active) setAudioUrl(url); }).catch(() => { if (active) setAudioUrl(null); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [trackId]);
-  return <PhaseFrame number="02" name={signalOnly ? "Segment Audition" : "Hook Analysis"}>
-    <DiagnosticCard label="UNMUTE / HOOK MONITOR" status="AUDIO / LIVE" primaryLabel="Track transport" secondaryLabel="Hook interpretation"
-      primary={<><p className="mb-4 font-mono text-xs uppercase text-text-muted-steel">Full recording / highlighted hook window</p><TrackScrubber audioUrl={audioUrl} loading={loading} hookStart={hook.startSec} hookEnd={hook.endSec} fallbackDuration={durationSeconds || Math.max(hook.endSec + 20, 120)} seedLabel={trackTitle + hook.hookLine} emptyMessage="Audio is unavailable for this recording." /></>}
-       secondary={<><StatusPill tone="amber">{signalOnly ? "SEGMENT" : "HOOK"} / {formatTime(hook.startSec)}–{formatTime(hook.endSec)}</StatusPill><Readout label="Release readiness · AI assessment" value={telemetry?.release_score != null ? `${Math.round(telemetry.release_score)} / 100` : "Not assessed"} />{telemetry?.release_score != null && <div role="meter" aria-label="AI release readiness" aria-valuemin={0} aria-valuemax={100} aria-valuenow={telemetry.release_score} className="h-1.5 bg-surface-border"><div className="h-full bg-accent-cyan" style={{ width: `${telemetry.release_score}%` }} /></div>}<Readout label="Hook potential · AI estimate" value={signalOnly ? "Not assessed" : scoreText(hook.hookScore)} />{!signalOnly && <SignalBar value={hook.hookScore} amber />}<Readout label="Replay potential · AI estimate" value={signalOnly ? "Not assessed" : scoreText(hook.replayPotential)} />{!signalOnly && <SignalBar value={hook.replayPotential} />}<p className="mt-6 font-mono text-[10px] uppercase text-text-muted-steel">{signalOnly ? "Audition note" : "Hook line"}</p><p className="mt-2 text-sm leading-relaxed text-text-lcd">{hook.hookLine}</p>{telemetry && <div className="mt-5 border-t border-surface-border pt-4"><StatusPill tone="amber">{measured ? "LEVEL SEGMENT" : "ARRANGEMENT"} / {telemetry.critical_flag.timestamp}</StatusPill><p className="mt-3 text-sm text-text-lcd">{telemetry.critical_flag.headline}</p><p className="mt-2 text-sm text-text-muted-steel">{telemetry.critical_flag.tactical_action}</p></div>}</>}
+  const total = durationSeconds || Math.max(hook.endSec + 20, 120);
+  const [pin, setPin] = useState<{ start: number; end: number } | null>(null);
+  const start = pin?.start ?? hook.startSec;
+  const end = pin?.end ?? hook.endSec;
+  const pinned = pin !== null && (Math.abs(pin.start - hook.startSec) > 0.4 || Math.abs(pin.end - hook.endSec) > 0.4);
+  const length = Math.max(0, end - start);
+  // Local pacing readouts computed from the pinned timestamps (arithmetic, not AI).
+  const pacing = start <= 15 ? "Instant — hook lands inside the first 15 s" : start <= 30 ? "Fast — inside the 30 s skip window" : start <= 60 ? "Moderate — after the 30 s skip window" : "Late — listeners may skip before it arrives";
+  const clipFit = length >= 7 && length <= 30 ? "Fits short-form clip length (7–30 s)" : length < 7 ? "Too short for a standalone clip" : "Longer than a typical short-form clip";
+  const setStart = (v: number) => setPin({ start: Math.min(v, end - 3), end });
+  const setEnd = (v: number) => setPin({ start, end: Math.max(v, start + 3) });
+  return <PhaseFrame number="02" name="Hook Analysis">
+    <DiagnosticCard label="UNMUTE / HOOK MONITOR" status={pinned ? "PRODUCER PIN" : "AUDIO / LIVE"} primaryLabel="Track transport" secondaryLabel="Hook interpretation"
+      primary={<><p className="mb-4 font-mono text-xs uppercase text-text-muted-steel">Full recording / {pinned ? "producer-pinned" : "detected"} hook window</p><TrackScrubber audioUrl={audioUrl} loading={loading} hookStart={start} hookEnd={end} fallbackDuration={total} seedLabel={trackTitle + hook.hookLine} emptyMessage="Audio is unavailable for this recording." />
+        <div className="mt-6 border border-surface-border bg-surface-panel p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Pin the hook</p>{pinned && <Button size="sm" variant="ghost" onClick={() => setPin(null)}>Reset to detected</Button>}</div>
+          <label className="mt-4 block font-mono text-[10px] uppercase text-text-muted-steel">Start · {formatTime(start)}
+            <input type="range" min={0} max={Math.max(1, total - 3)} step={0.5} value={start} onChange={e => setStart(Number(e.target.value))} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label="Hook start" /></label>
+          <label className="mt-3 block font-mono text-[10px] uppercase text-text-muted-steel">End · {formatTime(end)}
+            <input type="range" min={3} max={total} step={0.5} value={end} onChange={e => setEnd(Number(e.target.value))} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label="Hook end" /></label>
+        </div></>}
+      secondary={<><StatusPill tone="amber">{pinned ? "PINNED" : "HOOK"} / {formatTime(start)}–{formatTime(end)}</StatusPill>
+        <Readout label="Hook arrival · from pin" value={formatTime(start)} /><p className="text-xs text-text-muted-steel">{pacing}</p>
+        <Readout label="Hook length · from pin" value={`${Math.round(length)} s`} /><p className="text-xs text-text-muted-steel">{clipFit}</p>
+        <Readout label="Release readiness · AI assessment" value={telemetry?.release_score != null ? `${Math.round(telemetry.release_score)} / 100` : "Not assessed"} />{telemetry?.release_score != null && <div role="meter" aria-label="AI release readiness" aria-valuemin={0} aria-valuemax={100} aria-valuenow={telemetry.release_score} className="h-1.5 bg-surface-border"><div className="h-full bg-accent-cyan" style={{ width: `${telemetry.release_score}%` }} /></div>}
+        <Readout label={`Hook potential · AI estimate${pinned ? " (for detected window)" : ""}`} value={scoreText(hook.hookScore)} /><SignalBar value={hook.hookScore} amber />
+        <Readout label="Replay potential · AI estimate" value={scoreText(hook.replayPotential)} /><SignalBar value={hook.replayPotential} />
+        <p className="mt-6 font-mono text-[10px] uppercase text-text-muted-steel">Hook line</p><p className="mt-2 text-sm leading-relaxed text-text-lcd">{pinned ? `Producer-pinned window ${formatTime(start)}–${formatTime(end)}. Re-run analysis to have the AI score this exact window.` : hook.hookLine}</p>{telemetry && <div className="mt-5 border-t border-surface-border pt-4"><StatusPill tone="amber">{measured ? "LEVEL SEGMENT" : "ARRANGEMENT"} / {telemetry.critical_flag.timestamp}</StatusPill><p className="mt-3 text-sm text-text-lcd">{telemetry.critical_flag.headline}</p><p className="mt-2 text-sm text-text-muted-steel">{telemetry.critical_flag.tactical_action}</p></div>}</>}
     />
-     <FindingReveal category={`${signalOnly ? "LEVEL SEGMENT" : "HOOK CANDIDATE"} / ${formatTime(hook.startSec)}–${formatTime(hook.endSec)}`} takeaway={hook.hookLine || "Listen to the highlighted window."} explanation={`${hook.reason} ${signalOnly ? "No vocal hook or listener response was measured." : "Hook and replay scores are AI assessments, not listener behavior measurements."} ${measured ? "The attention point is an estimated level boundary, not a confirmed musical section." : "The attention marker is an inferred section transition, not a measured dip."}`} expanded={expanded} onExpandedChange={setExpanded} />
+     <FindingReveal category={`${pinned ? "PRODUCER PIN" : "HOOK CANDIDATE"} / ${formatTime(start)}–${formatTime(end)}`} takeaway={pinned ? pacing : hook.hookLine || "Listen to the highlighted window."} explanation={`${hook.reason} New reports pick the default window by finding the section whose harmony (chroma) repeats most strongly later in the song, weighted by sustained energy — usually the chorus. Arrival and length readouts are calculated from the window shown; hook and replay scores are AI assessments of the detected window, not listener measurements.${signalOnly ? "" : ""}`} expanded={expanded} onExpandedChange={setExpanded} />
   </PhaseFrame>;
 }
 

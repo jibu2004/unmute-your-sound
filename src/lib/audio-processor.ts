@@ -145,6 +145,7 @@ export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<A
     }));
     let bpm: number | null = null, musicalKey: string | null = null, keyConfidence: number | null = null, mode: "major" | "minor" | null = null;
     let spectrum: AudioMetrics["spectrum"] = null;
+    let hook: { startSec: number; endSec: number; repetitionPct: number } | null = null;
     try {
       const mono = mixMono(channels);
       const tempo = detectTempo(mono, fs);
@@ -152,6 +153,7 @@ export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<A
       const key = detectKey(mono, fs);
       if (key) { musicalKey = key.key; mode = key.mode; keyConfidence = Math.round(key.confidence * 100); }
       spectrum = spectralBands(mono, fs);
+      hook = detectHookCandidate(mono, fs, levels, duration);
     } catch { /* leave musical metrics null */ }
     // Signal energy index: integrated loudness mapped -30..-6 LUFS -> 0..100 (measured, not AI).
     const energy = integratedLufs != null ? Math.max(0, Math.min(100, Math.round(((integratedLufs + 30) / 24) * 100))) : null;
@@ -159,6 +161,7 @@ export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<A
       source: "browser-dsp", durationSeconds: duration,
       bpm, musicalKey, keyConfidence, spectrum, energy, mood: moodFrom(mode, bpm, energy),
       samplePeakDbfs: round1(db(peak)), truePeakDbtp, integratedLufs, crestFactorDb, loudnessRangeLu, energyLiftSec,
+      hookStartSec: hook?.startSec ?? null, hookEndSec: hook?.endSec ?? null, hookRepetitionPct: hook?.repetitionPct ?? null,
       loudnessImpression: "Not assessed", vocalPresence: ctx.vocalPresence ? `${ctx.vocalPresence} (artist-declared)` : "Not declared", instrumentation: [],
       productionNotes: "BS.1770-4 loudness, 4x true peak, spectral-flux tempo, Krumhansl-Schmuckler key and FFT band balance, all measured in the browser.", sections,
     };
@@ -299,4 +302,48 @@ export function moodFrom(mode: "major" | "minor" | null, bpm: number | null, ene
   const fast = bpm >= 115, hot = energy >= 60;
   if (mode === "major") return fast ? (hot ? "Euphoric · driving" : "Upbeat · bright") : (hot ? "Anthemic · warm" : "Calm · uplifting");
   return fast ? (hot ? "Dark · aggressive" : "Tense · restless") : (hot ? "Brooding · heavy" : "Melancholic · intimate");
+}
+
+/**
+ * Hook candidate: 1-second chroma frames, diagonal self-similarity (a window that
+ * harmonically repeats later in the song), weighted with sustained energy.
+ * Heuristic — finds the most-repeated loud section (usually the chorus), not a verified hook.
+ */
+export function detectHookCandidate(mono: Float32Array, fs: number, quarterLevels: number[], duration: number) {
+  const size = 8192, N = Math.floor(duration);
+  const W = 8, HOOK = Math.min(15, Math.max(6, Math.floor(duration / 6)));
+  if (N < W * 2 + 4) return null;
+  const chroma: number[][] = [];
+  for (let s = 0; s < N; s++) {
+    const start = Math.max(0, Math.min(mono.length - size, Math.round((s + 0.5) * fs - size / 2)));
+    const mag = magnitudes(mono, start, size);
+    const c = new Array(12).fill(0);
+    for (let k = 1; k < mag.length; k++) {
+      const f = k * fs / size;
+      if (f < 65 || f > 2000) continue;
+      c[((Math.round(12 * Math.log2(f / 440)) % 12) + 21) % 12] += mag[k];
+    }
+    const norm = Math.hypot(...c) || 1;
+    chroma.push(c.map(v => v / norm));
+  }
+  const sim = (a: number, b: number) => { let d = 0; for (let i = 0; i < 12; i++) d += chroma[a][i] * chroma[b][i]; return d; };
+  const energy = Array.from({ length: N }, (_, s) => { let e = 0; for (let q = 0; q < 4; q++) e += quarterLevels[s * 4 + q] ?? 0; return e / 4; });
+  const maxE = Math.max(...energy) || 1;
+  const scores: { i: number; rep: number; score: number }[] = [];
+  for (let i = 0; i + W <= N - W; i++) {
+    let rep = 0;
+    for (let j = i + W; j + W <= N; j++) {
+      let s = 0;
+      for (let k = 0; k < W; k++) s += sim(i + k, j + k);
+      if (s / W > rep) rep = s / W;
+    }
+    let e = 0; const end = Math.min(N, i + HOOK);
+    for (let k = i; k < end; k++) e += energy[k] / maxE;
+    e /= end - i;
+    scores.push({ i, rep, score: 0.65 * rep + 0.35 * Math.sqrt(e) });
+  }
+  if (!scores.length) return null;
+  const best = Math.max(...scores.map(s => s.score));
+  const pick = scores.find(s => s.score >= best * 0.97)!;
+  return { startSec: pick.i, endSec: Math.min(duration, pick.i + HOOK), repetitionPct: Math.round(Math.max(0, Math.min(1, pick.rep)) * 100) };
 }

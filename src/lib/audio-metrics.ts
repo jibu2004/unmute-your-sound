@@ -13,6 +13,11 @@ export type AudioMetrics = {
   loudnessRangeLu: number | null;
   /** Timestamp of the largest sustained energy rise. Not a verified hook. */
   energyLiftSec: number | null;
+  /** Hook candidate from chroma self-similarity (repeated harmony) + sustained energy. Heuristic. */
+  hookStartSec?: number | null;
+  hookEndSec?: number | null;
+  /** Mean chroma cosine similarity of the candidate with its best later repeat (0–100). */
+  hookRepetitionPct?: number | null;
   /** Signal energy index 0–100 mapped from integrated loudness (measured). */
   energy: number | null;
   /** Spectral-flux onset autocorrelation tempo. */
@@ -57,6 +62,9 @@ export function validateAudioMetrics(value: unknown): AudioMetrics {
     crestFactorDb: optNum(m.crestFactorDb, 0, 80),
     loudnessRangeLu: optNum(m.loudnessRangeLu, 0, 60),
     energyLiftSec: optNum(m.energyLiftSec, 0, duration + 1),
+    hookStartSec: optNum(m.hookStartSec, 0, duration + 1),
+    hookEndSec: optNum(m.hookEndSec, 0, duration + 1),
+    hookRepetitionPct: optNum(m.hookRepetitionPct, 0, 100),
     energy: optNum(m.energy, 0, 100), bpm: optNum(m.bpm, 40, 250),
     musicalKey: m.musicalKey ?? null, keyConfidence: optNum(m.keyConfidence, 0, 100),
     spectrum: m.spectrum && typeof m.spectrum === "object" ? {

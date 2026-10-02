@@ -113,7 +113,7 @@ function HookPage() {
         {/* Stat strip */}
         <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
            <Stat label="Release readiness · AI assessment" value={analysis.telemetry?.release_score != null ? `${Math.round(analysis.telemetry.release_score)}` : "--"} suffix={analysis.telemetry?.release_score != null ? "/100" : undefined} accent="primary" />
-           <Stat label="Hook potential · AI estimate" value={analysis.source === "signal-only" ? "--" : `${Math.round(hook.hookScore)}`} suffix={analysis.source === "signal-only" ? undefined : "/100"} accent="highlight" />
+           <Stat label="Hook potential · AI estimate" value={`${Math.round(hook.hookScore)}`} suffix="/100" accent="highlight" />
           <Stat
             label="Hook window"
             value={`${formatTime(hook.startSec)}–${formatTime(hook.endSec)}`}
@@ -157,8 +157,8 @@ function HookPage() {
                <Zap className="h-3.5 w-3.5" /> {analysis.source === "signal-only" ? "Signal checks" : "Why it holds attention"}
             </div>
             <ul className="mt-4 space-y-3 text-sm">
-               {analysis.source !== "signal-only" && <Reason value={Math.round(hook.hookScore)} label="Hook strength" color="var(--studio-amber)" />}
-               {analysis.source !== "signal-only" && <Reason value={Math.round(hook.replayPotential)} label="Replay potential" color="var(--studio-cyan)" />}
+               {<Reason value={Math.round(hook.hookScore)} label="Hook strength" color="var(--studio-amber)" />}
+               {<Reason value={Math.round(hook.replayPotential)} label="Replay potential" color="var(--studio-cyan)" />}
               <Reason
                 value={Math.round(((hook.endSec - hook.startSec) / Math.max(fallbackDuration, 1)) * 100)}
                 label="Share of track"
