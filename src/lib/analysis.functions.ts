@@ -46,8 +46,17 @@ export const runAnalysisJob = createServerFn({ method: "POST" })
       .maybeSingle();
     if (trackError) throw new Error(trackError.message);
     if (!track || !track.storage_path) throw new Error("Track audio is not ready yet.");
-    const audio = validateAudioMetrics(data.metrics);
-    if (track.duration_seconds && Math.abs(track.duration_seconds - audio.durationSeconds) > 3) throw new Error("Audio duration does not match the uploaded track.");
+    let audio: AudioMetrics;
+    try {
+      audio = validateAudioMetrics(data.metrics);
+      if (track.duration_seconds && Math.abs(track.duration_seconds - audio.durationSeconds) > 3) throw new Error("Audio duration does not match the uploaded track.");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Invalid audio measurements.";
+      await supabase.from("analysis_jobs")
+        .update({ status: "failed", progress: 0, current_stage: 1, current_stage_name: "Analysis unavailable", error_message: message })
+        .eq("id", job.id);
+      return { ok: false, error: message };
+    }
 
     const stage = async (
       status: string,

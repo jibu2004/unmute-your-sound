@@ -69,7 +69,9 @@ function truePeak(channels: Float32Array[]): number {
   return peak;
 }
 
-export async function processAudio(file: Blob): Promise<AudioMetrics> {
+export type UserContext = { vocalPresence?: "Vocal" | "Instrumental" | null };
+
+export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<AudioMetrics> {
   const context = new AudioContext();
   try {
     const decoded = await context.decodeAudioData(await file.arrayBuffer());
@@ -141,12 +143,160 @@ export async function processAudio(file: Blob): Promise<AudioMetrics> {
       label: `Segment ${i + 1}`, startSec, endSec: boundaries[i + 1] ?? duration,
       note: i === 0 ? "Opening level segment (measured audio)." : "Estimated boundary at a sustained level change; musical role unverified.",
     }));
+    let bpm: number | null = null, musicalKey: string | null = null, keyConfidence: number | null = null, mode: "major" | "minor" | null = null;
+    let spectrum: AudioMetrics["spectrum"] = null;
+    try {
+      const mono = mixMono(channels);
+      const tempo = detectTempo(mono, fs);
+      if (tempo) bpm = tempo.bpm;
+      const key = detectKey(mono, fs);
+      if (key) { musicalKey = key.key; mode = key.mode; keyConfidence = Math.round(key.confidence * 100); }
+      spectrum = spectralBands(mono, fs);
+    } catch { /* leave musical metrics null */ }
+    // Signal energy index: integrated loudness mapped -30..-6 LUFS -> 0..100 (measured, not AI).
+    const energy = integratedLufs != null ? Math.max(0, Math.min(100, Math.round(((integratedLufs + 30) / 24) * 100))) : null;
     return {
       source: "browser-dsp", durationSeconds: duration,
+      bpm, musicalKey, keyConfidence, spectrum, energy, mood: moodFrom(mode, bpm, energy),
       samplePeakDbfs: round1(db(peak)), truePeakDbtp, integratedLufs, crestFactorDb, loudnessRangeLu, energyLiftSec,
-      energy: null, bpm: null, musicalKey: null,
-      loudnessImpression: "Not assessed", vocalPresence: "Not measured", instrumentation: [],
-      productionNotes: "BS.1770-4 method, browser measured. No semantic listening performed.", sections,
+      loudnessImpression: "Not assessed", vocalPresence: ctx.vocalPresence ? `${ctx.vocalPresence} (artist-declared)` : "Not declared", instrumentation: [],
+      productionNotes: "BS.1770-4 loudness, 4x true peak, spectral-flux tempo, Krumhansl-Schmuckler key and FFT band balance, all measured in the browser.", sections,
     };
   } finally { await context.close().catch(() => {}); }
+}
+
+// ---------- Musical DSP: FFT, tempo, key, spectral balance ----------
+function fft(re: Float64Array, im: Float64Array) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k, b = a + len / 2;
+        const tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+      }
+    }
+  }
+}
+
+function magnitudes(x: Float32Array, start: number, size: number): Float64Array {
+  const re = new Float64Array(size), im = new Float64Array(size);
+  for (let i = 0; i < size; i++) re[i] = (x[start + i] ?? 0) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (size - 1)));
+  fft(re, im);
+  const mag = new Float64Array(size / 2);
+  for (let i = 0; i < size / 2; i++) mag[i] = Math.hypot(re[i], im[i]);
+  return mag;
+}
+
+function mixMono(channels: Float32Array[]): Float32Array {
+  const n = channels[0].length, out = new Float32Array(n);
+  for (const ch of channels) for (let i = 0; i < n; i++) out[i] += ch[i] / channels.length;
+  return out;
+}
+
+/** Onset-strength autocorrelation tempo estimate (spectral flux, ~86 Hz frame rate). */
+export function detectTempo(mono: Float32Array, fs: number): { bpm: number; confidence: number } | null {
+  const size = 1024, hop = 512, frameRate = fs / hop;
+  const frames = Math.floor((mono.length - size) / hop);
+  if (frames < frameRate * 8) return null;
+  const flux = new Float64Array(frames);
+  let prev: Float64Array | null = null;
+  for (let f = 0; f < frames; f++) {
+    const mag = magnitudes(mono, f * hop, size);
+    let s = 0;
+    if (prev) for (let k = 1; k < mag.length; k++) { const d = Math.log1p(mag[k] * 10) - Math.log1p(prev[k] * 10); if (d > 0) s += d; }
+    flux[f] = s; prev = mag;
+  }
+  // Remove local mean so sustained pads don't dominate.
+  const w = Math.round(frameRate / 2), onset = new Float64Array(frames);
+  for (let i = 0; i < frames; i++) { let m = 0, c = 0; for (let j = Math.max(0, i - w); j < Math.min(frames, i + w); j++) { m += flux[j]; c++; } onset[i] = Math.max(0, flux[i] - m / c); }
+  const minLag = Math.floor(frameRate * 60 / 200), maxLag = Math.ceil(frameRate * 60 / 60);
+  const ac: number[] = [];
+  for (let lag = 0; lag <= maxLag + 1; lag++) { let s = 0; for (let i = lag; i < frames; i++) s += onset[i] * onset[i - lag]; ac.push(s); }
+  let best = -1, bestLag = 0;
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    const bpm = 60 * frameRate / lag;
+    const prior = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 120) / 0.9, 2)); // log-Gaussian tempo prior
+    const score = (ac[lag] + 0.5 * (ac[lag * 2] ?? 0)) * prior;
+    if (score > best) { best = score; bestLag = lag; }
+  }
+  if (!bestLag || ac[0] <= 0) return null;
+  // Parabolic refinement for sub-frame lag precision.
+  const y0 = ac[bestLag - 1], y1 = ac[bestLag], y2 = ac[bestLag + 1];
+  const denom = y0 - 2 * y1 + y2;
+  const lag = denom !== 0 ? bestLag + 0.5 * (y0 - y2) / denom : bestLag;
+  return { bpm: round1(60 * frameRate / lag), confidence: Math.max(0, Math.min(1, ac[bestLag] / ac[0])) };
+}
+
+const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const MINOR = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+function corr(a: number[], b: number[]) {
+  const ma = a.reduce((s, v) => s + v, 0) / 12, mb = b.reduce((s, v) => s + v, 0) / 12;
+  let n = 0, da = 0, db2 = 0;
+  for (let i = 0; i < 12; i++) { n += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db2 += (b[i] - mb) ** 2; }
+  return da && db2 ? n / Math.sqrt(da * db2) : 0;
+}
+
+/** Chromagram (65 Hz–2 kHz) correlated with Krumhansl-Schmuckler profiles. */
+export function detectKey(mono: Float32Array, fs: number): { key: string; mode: "major" | "minor"; confidence: number } | null {
+  const size = 16384, frames = Math.floor(mono.length / size);
+  if (frames < 3) return null;
+  const step = Math.max(1, Math.floor(frames / 80));
+  const chroma = new Array(12).fill(0);
+  for (let f = 0; f < frames; f += step) {
+    const mag = magnitudes(mono, f * size, size);
+    for (let k = 1; k < mag.length; k++) {
+      const freq = k * fs / size;
+      if (freq < 65 || freq > 2000) continue;
+      const pc = ((Math.round(12 * Math.log2(freq / 440)) % 12) + 12 + 9) % 12; // A=9
+      chroma[pc] += mag[k] * mag[k];
+    }
+  }
+  if (chroma.every(v => v === 0)) return null;
+  const scores: { key: string; mode: "major" | "minor"; r: number }[] = [];
+  for (let t = 0; t < 12; t++) {
+    const rot = (p: number[]) => p.map((_, i) => p[(i - t + 12) % 12]);
+    scores.push({ key: `${NOTES[t]} major`, mode: "major", r: corr(chroma, rot(MAJOR)) });
+    scores.push({ key: `${NOTES[t]} minor`, mode: "minor", r: corr(chroma, rot(MINOR)) });
+  }
+  scores.sort((a, b) => b.r - a.r);
+  return { key: scores[0].key, mode: scores[0].mode, confidence: Math.max(0, Math.min(1, scores[0].r - scores[1].r + scores[0].r / 2)) };
+}
+
+/** Share of spectral power per band, sampled across the file. */
+export function spectralBands(mono: Float32Array, fs: number) {
+  const size = 8192, frames = Math.floor(mono.length / size);
+  if (frames < 2) return null;
+  const step = Math.max(1, Math.floor(frames / 60));
+  const bands = { sub: 0, bass: 0, mid: 0, high: 0 };
+  for (let f = 0; f < frames; f += step) {
+    const mag = magnitudes(mono, f * size, size);
+    for (let k = 1; k < mag.length; k++) {
+      const freq = k * fs / size, p = mag[k] * mag[k];
+      if (freq < 20) continue;
+      if (freq < 60) bands.sub += p; else if (freq < 250) bands.bass += p; else if (freq < 4000) bands.mid += p; else if (freq <= 20000) bands.high += p;
+    }
+  }
+  const total = bands.sub + bands.bass + bands.mid + bands.high;
+  if (!total) return null;
+  const pct = (v: number) => round1(100 * v / total);
+  return { subPct: pct(bands.sub), bassPct: pct(bands.bass), midPct: pct(bands.mid), highPct: pct(bands.high) };
+}
+
+/** Transparent rule-based mood tag from measured mode, tempo and loudness. */
+export function moodFrom(mode: "major" | "minor" | null, bpm: number | null, energy: number | null): string | null {
+  if (!mode || bpm == null || energy == null) return null;
+  const fast = bpm >= 115, hot = energy >= 60;
+  if (mode === "major") return fast ? (hot ? "Euphoric · driving" : "Upbeat · bright") : (hot ? "Anthemic · warm" : "Calm · uplifting");
+  return fast ? (hot ? "Dark · aggressive" : "Tense · restless") : (hot ? "Brooding · heavy" : "Melancholic · intimate");
 }

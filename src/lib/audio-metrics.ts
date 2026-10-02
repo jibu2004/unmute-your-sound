@@ -13,9 +13,17 @@ export type AudioMetrics = {
   loudnessRangeLu: number | null;
   /** Timestamp of the largest sustained energy rise. Not a verified hook. */
   energyLiftSec: number | null;
+  /** Signal energy index 0–100 mapped from integrated loudness (measured). */
   energy: number | null;
+  /** Spectral-flux onset autocorrelation tempo. */
   bpm: number | null;
+  /** Krumhansl-Schmuckler key estimate, e.g. "F minor". */
   musicalKey: string | null;
+  keyConfidence?: number | null;
+  /** Share of spectral power per band (percent). */
+  spectrum?: { subPct: number; bassPct: number; midPct: number; highPct: number } | null;
+  /** Rule-based tag from measured mode + tempo + energy. */
+  mood?: string | null;
   loudnessImpression: string;
   vocalPresence: string;
   instrumentation: string[];
@@ -33,8 +41,9 @@ export function validateAudioMetrics(value: unknown): AudioMetrics {
   if (!value || typeof value !== "object") throw new Error("Audio measurements are missing.");
   const m = value as Partial<AudioMetrics>;
   if (m.source !== "browser-dsp" || !Number.isFinite(m.durationSeconds) || (m.durationSeconds ?? 0) <= 0 || (m.durationSeconds ?? 0) > 18000 ||
-    !Number.isFinite(m.samplePeakDbfs) || (m.samplePeakDbfs ?? 0) > 0 || (m.samplePeakDbfs ?? 0) < -150 ||
-    m.energy !== null || m.bpm !== null || m.musicalKey !== null ||
+    !Number.isFinite(m.samplePeakDbfs) || (m.samplePeakDbfs ?? 0) > 12 || (m.samplePeakDbfs ?? 0) < -150 ||
+    (m.musicalKey != null && (typeof m.musicalKey !== "string" || !/^[A-G]#? (major|minor)$/.test(m.musicalKey))) ||
+    (m.mood != null && (typeof m.mood !== "string" || m.mood.length > 60)) ||
     !Array.isArray(m.sections) || m.sections.length < 1 || m.sections.length > 8 ||
     m.sections.some(s => !s || typeof s.label !== "string" || !/^Segment [1-8]$/.test(s.label) || typeof s.note !== "string" || s.note.length > 250 || !Number.isFinite(s.startSec) || !Number.isFinite(s.endSec) || s.startSec < 0 || s.endSec <= s.startSec || s.endSec > (m.durationSeconds ?? 0) + 1)) {
     throw new Error("Invalid audio measurements. Please process the track again.");
@@ -48,9 +57,16 @@ export function validateAudioMetrics(value: unknown): AudioMetrics {
     crestFactorDb: optNum(m.crestFactorDb, 0, 80),
     loudnessRangeLu: optNum(m.loudnessRangeLu, 0, 60),
     energyLiftSec: optNum(m.energyLiftSec, 0, duration + 1),
-    energy: null, bpm: null, musicalKey: null, loudnessImpression: "Not assessed",
-    vocalPresence: "Not measured", instrumentation: [],
-    productionNotes: "Browser-measured levels (BS.1770-4 method) and estimated level-change boundaries; no listening or source separation performed.",
+    energy: optNum(m.energy, 0, 100), bpm: optNum(m.bpm, 40, 250),
+    musicalKey: m.musicalKey ?? null, keyConfidence: optNum(m.keyConfidence, 0, 100),
+    spectrum: m.spectrum && typeof m.spectrum === "object" ? {
+      subPct: optNum(m.spectrum.subPct, 0, 100) ?? 0, bassPct: optNum(m.spectrum.bassPct, 0, 100) ?? 0,
+      midPct: optNum(m.spectrum.midPct, 0, 100) ?? 0, highPct: optNum(m.spectrum.highPct, 0, 100) ?? 0,
+    } : null,
+    mood: m.mood ?? null, loudnessImpression: "Not assessed",
+    vocalPresence: typeof m.vocalPresence === "string" && /^(Vocal|Instrumental) \(artist-declared\)$/.test(m.vocalPresence) ? m.vocalPresence : "Not declared",
+    instrumentation: [],
+    productionNotes: "Browser-measured loudness, true peak, tempo, key and spectral balance; segment boundaries are level changes, not confirmed sections.",
     sections: m.sections.map(s => ({ label: s.label, startSec: s.startSec, endSec: s.endSec, note: s.note })),
   };
 }

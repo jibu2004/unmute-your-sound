@@ -39,6 +39,9 @@ function UploadPage() {
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [consent, setConsent] = useState(false);
+  const [genre, setGenre] = useState("");
+  const [vocals, setVocals] = useState<"" | "Vocal" | "Instrumental">("");
+  const [goal, setGoal] = useState<"" | "Spotify" | "TikTok" | "Club">("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [stageLabel, setStageLabel] = useState("");
@@ -76,7 +79,7 @@ function UploadPage() {
       if (!userId) throw new Error("Your session expired. Please sign in again.");
 
       setStageLabel("Measuring audio…");
-      const metrics = await processAudio(file);
+      const metrics = await processAudio(file, { vocalPresence: vocals || null });
 
       setStageLabel("Creating track…");
       const { data: inserted, error: insertError } = await supabase
@@ -85,6 +88,8 @@ function UploadPage() {
           user_id: userId,
           title: title.trim(),
           status: "uploaded",
+          genre: genre.trim() || null,
+          release_goal: goal ? `Primary goal: ${goal === "Club" ? "Club / DJ play" : goal === "TikTok" ? "TikTok / short-form virality" : "Spotify algorithmic discovery"}` : null,
         })
         .select("id")
         .single();
@@ -214,6 +219,12 @@ function UploadPage() {
 
         <section className="mt-8">
           <Field label="Track title *" value={title} onChange={setTitle} placeholder="e.g. Tungsten Nights" />
+          <p className="mt-6 text-xs uppercase tracking-wider text-muted-foreground">Optional · sharper strategy</p>
+          <div className="mt-3 grid gap-4 md:grid-cols-3">
+            <Field label="Intended genre" value={genre} onChange={setGenre} placeholder="e.g. Melodic techno" />
+            <Choice label="Vocal presence" value={vocals} onChange={(v) => setVocals(v as typeof vocals)} options={["Vocal", "Instrumental"]} />
+            <Choice label="Primary goal" value={goal} onChange={(v) => setGoal(v as typeof goal)} options={["Spotify", "TikTok", "Club"]} />
+          </div>
         </section>
 
         <label className="mt-6 flex items-start gap-3 rounded-md border border-border bg-card/60 p-4 text-sm">
@@ -270,6 +281,22 @@ function Field({
         placeholder={placeholder}
         className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
       />
+    </div>
+  );
+}
+
+function Choice({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: string[] }) {
+  return (
+    <div>
+      <label className="mb-1.5 block text-xs uppercase tracking-wider text-muted-foreground">{label}</label>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
+      >
+        <option value="">Not specified</option>
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
     </div>
   );
 }

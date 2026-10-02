@@ -44,7 +44,7 @@ export type PlatformAnalysis = {
 };
 
 export type Improvement = {
-  area: "Lyrical clarity" | "Emotional consistency" | "Arrangement" | "Pacing" | "Vocal delivery" | "Mix balance";
+  area: "Lyrical clarity" | "Emotional consistency" | "Arrangement" | "Pacing" | "Vocal delivery" | "Mix balance" | "Frequency balance";
   suggestion: string;
   priority: "low" | "medium" | "high";
 };
