@@ -93,7 +93,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
   const section = sections[activeIndex] ?? null;
   const previewSection = sections[hovered ?? activeIndex] ?? null;
   // A legacy value of 1 is ambiguous (a fractional scale or 1/100). Do not relabel it as 82/100.
-  const energy = audio?.energy != null && Number.isInteger(audio.energy) && audio.energy >= 2 && audio.energy <= 100 ? audio.energy : null;
+  const energy = audio?.energy != null && Number.isInteger(audio.energy) && audio.energy >= 0 && audio.energy <= 100 ? audio.energy : null;
 
   function seek(t: number) {
     const el = player.current;
@@ -122,9 +122,9 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
 
   const inferred = [
     { label: "BPM", value: audio?.bpm != null && Number.isFinite(audio.bpm) ? String(Math.round(audio.bpm)) : "--" },
-    { label: "Key", value: audio?.musicalKey || "--" },
+    { label: "Key", value: audio?.musicalKey ? `${audio.musicalKey}${audio.keyConfidence != null ? ` · ${audio.keyConfidence}%` : ""}` : "--" },
     { label: "Energy", value: energy != null ? `${energy} / 100` : "--", meter: energy },
-    { label: "Mood", value: result.source === "signal-only" ? "Not assessed" : result.phase1.moodSignature?.join(" · ") || "--" },
+    { label: "Mood", value: audio?.mood || (result.source === "signal-only" ? "--" : result.phase1.moodSignature?.join(" · ") || "--") },
   ];
 
   return (
@@ -141,15 +141,15 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
         primary={
           <>
             <div className="mb-5 flex items-center justify-between gap-3">
-              <h3 className="font-mono text-xs uppercase text-text-lcd">AI Inferred Profile</h3>
-             <StatusPill appearance="inline">{measured ? "NOT INFERRED FROM AUDIO LEVELS" : "NOT A DSP MEASUREMENT"}</StatusPill>
+              <h3 className="font-mono text-xs uppercase text-text-lcd">{audio?.bpm != null || audio?.musicalKey ? "Musical profile" : "AI Inferred Profile"}</h3>
+             <StatusPill appearance="inline">{audio?.bpm != null || audio?.musicalKey ? "MEASURED · MOOD IS RULE-BASED" : measured ? "RE-RUN TO MEASURE" : "NOT A DSP MEASUREMENT"}</StatusPill>
             </div>
             <div className="grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-surface-border bg-surface-border">
               {inferred.map((item) => (
                 <div key={item.label} className="min-h-24 bg-surface-panel p-4">
                   <div className="font-mono text-[10px] uppercase text-text-muted-steel">{item.label}</div>
                   <div className="mt-3 break-words font-mono text-lg leading-snug text-text-lcd md:text-xl">{item.value}</div>
-                   {item.label === "Energy" && <><div role="meter" aria-label="AI-inferred energy" aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.meter ?? undefined} aria-valuetext={item.meter == null ? "Unscored" : `${item.meter} out of 100`} className="mt-3 h-1 overflow-hidden bg-surface-border"><div className="h-full bg-accent-cyan" style={{ width: `${item.meter ?? 0}%` }} /></div>{item.meter == null && <span className="mt-1 block font-mono text-[10px] text-text-muted-steel">AI estimate needs review</span>}</>}
+                   {item.label === "Energy" && <><div role="meter" aria-label="AI-inferred energy" aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.meter ?? undefined} aria-valuetext={item.meter == null ? "Unscored" : `${item.meter} out of 100`} className="mt-3 h-1 overflow-hidden bg-surface-border"><div className="h-full bg-accent-cyan" style={{ width: `${item.meter ?? 0}%` }} /></div>{item.meter == null ? <span className="mt-1 block font-mono text-[10px] text-text-muted-steel">Re-run analysis to measure</span> : <span className="mt-1 block font-mono text-[10px] text-text-muted-steel">From integrated loudness</span>}</>}
                 </div>
               ))}
             </div>
@@ -166,13 +166,25 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
               <StatusPill>{measured ? "BROWSER SIGNAL ANALYSIS" : "Requires audio DSP pass"}</StatusPill>
             </div>
             <div className="divide-y divide-surface-border border-y border-surface-border">
-              {[["Integrated LUFS estimate", "LUFS", measured && audio.integratedLufs != null ? String(audio.integratedLufs) : "--"], ["Sample peak", "dBFS", measured ? String(audio.samplePeakDbfs) : "--"], ["True Peak", "dBTP", "--"]].map(([label, unit, value]) => (
+              {[["Integrated LUFS estimate", "LUFS", measured && audio.integratedLufs != null ? String(audio.integratedLufs) : "--"], ["Sample peak", "dBFS", measured ? String(audio.samplePeakDbfs) : "--"], ["True Peak", "dBTP", measured && audio.truePeakDbtp != null ? String(audio.truePeakDbtp) : "--"]].map(([label, unit, value]) => (
                 <div key={label} className="flex items-center justify-between gap-4 py-5">
                   <span className="text-xs text-text-muted-steel">{label}</span>
                   <span className="font-mono text-xl tabular-nums text-text-lcd">{value} <span className="text-xs text-text-muted-steel">{unit}</span></span>
                 </div>
               ))}
             </div>
+            {audio?.spectrum && <div className="mt-5">
+              <div className="font-mono text-[10px] uppercase text-text-muted-steel">Spectral balance · measured</div>
+              <div className="mt-3 space-y-2">
+                {([["Sub 20–60 Hz", audio.spectrum.subPct], ["Bass 60–250 Hz", audio.spectrum.bassPct], ["Mid 250 Hz–4 kHz", audio.spectrum.midPct], ["High 4–20 kHz", audio.spectrum.highPct]] as const).map(([label, v]) => (
+                  <div key={label} className="grid grid-cols-[110px_1fr_48px] items-center gap-3 text-xs">
+                    <span className="text-text-muted-steel">{label}</span>
+                    <div className="h-1.5 overflow-hidden bg-surface-border"><div className="h-full bg-accent-cyan" style={{ width: `${v}%` }} /></div>
+                    <span className="text-right font-mono tabular-nums text-text-lcd">{v}%</span>
+                  </div>
+                ))}
+              </div>
+            </div>}
           </>
         }
       />
