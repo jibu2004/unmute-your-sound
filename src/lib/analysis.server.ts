@@ -49,7 +49,8 @@ Every card = Observation (a measured fact quoted from the payload) + Inference (
 - Never invent or estimate decibels, LUFS, frequencies, BPM, keys, timestamps or any number not in the payload. Do not mention frequency ranges.
 - Null metrics are unmeasured: never discuss them as known.
 - energy_lift_seconds is the biggest energy rise, NOT a confirmed hook; you may only say it "could" be a hook/drop moment.
-- No claims about lyrics, genre, mood, vocals or instruments.
+- Spectrum percentages are shares of total spectral power in sub (20–60 Hz), bass (60–250 Hz), mid (250 Hz–4 kHz) and high (4–20 kHz); you may name those band ranges.
+- Use the artist-declared genre, vocal presence and goal (if given) to judge whether measured tempo, loudness and spectrum suit that genre's norms. Never claim to know lyrics or instruments.
 
 PART B — "strategy" (AI strategic estimates, derived from the energy/loudness profile and pacing):
 - hook: score hook_potential and replay_potential 0–100 from how early and how strongly the primary energy lift lands (earlier, bigger lifts score higher) and how dense/loud the master is. Explain in rationale referencing the energy lift timing.
@@ -57,7 +58,8 @@ PART B — "strategy" (AI strategic estimates, derived from the energy/loudness 
 - platforms: rank 3–5 platforms (prefer TikTok, Spotify, SoundCloud, Club / DJ sets) by how the loudness, dynamics and how fast the energy arrives fit each platform's norms (short-form needs early impact; streaming normalizes loudness around -14 LUFS; clubs favor dense, loud masters).
 - release: concrete rollout cadence (week-by-week), upload frequency, retention strategy and growth insight tailored to this profile.
 - Strategy is guidance, not a forecast: no stream counts, follower numbers or money. Only numbers allowed: the 0–100 scores, payload values, and simple counts of days/weeks/posts.
-- Never claim to know lyrics, genre, vocals or instruments.
+- Make strategy specific to THIS track: reference its measured tempo, key, loudness and energy-lift timing, and the declared genre/goal. Avoid advice that would apply to any song.
+- Never claim to know lyrics or instruments.
 Return strict JSON only.`;
 
 export type TrackContext = {
@@ -123,6 +125,12 @@ export function buildTelemetry(audio: AudioMetrics): Telemetry {
     loudness_range_lu: audio.loudnessRangeLu,
     energy_lift_seconds: audio.energyLiftSec,
     tempo_bpm: audio.bpm,
+    key_confidence_pct: audio.keyConfidence ?? null,
+    signal_energy_index: audio.energy,
+    spectrum_sub_pct: audio.spectrum?.subPct ?? null,
+    spectrum_bass_pct: audio.spectrum?.bassPct ?? null,
+    spectrum_mid_pct: audio.spectrum?.midPct ?? null,
+    spectrum_high_pct: audio.spectrum?.highPct ?? null,
   };
 }
 
@@ -141,14 +149,25 @@ export function groundCards(cards: InsightCard[], telemetry: Telemetry): Insight
   });
 }
 
-export function telemetryPrompt(telemetry: Telemetry, title?: string) {
-  return `${title ? `Track title (identifier only): ${title}\n` : ""}Telemetry JSON (null = unmeasured):\n${JSON.stringify(telemetry, null, 2)}\nReturn 3–5 cards, each citing one non-null metric, plus a one-sentence summary.`;
+export function telemetryPrompt(telemetry: Telemetry, title?: string, ctx?: Partial<TrackContext>, audio?: AudioMetrics | null) {
+  const lines = [
+    title ? `Track title (identifier only): ${title}` : "",
+    audio?.musicalKey ? `Measured key: ${audio.musicalKey}` : "Measured key: unmeasured",
+    audio?.mood ? `Rule-based mood tag (from measured mode/tempo/energy): ${audio.mood}` : "",
+    `Vocal presence: ${audio?.vocalPresence ?? "Not declared"}`,
+    ctx?.genre ? `Artist-declared genre: ${ctx.genre}` : "Genre: not declared",
+    ctx?.releaseGoal ? `Artist primary goal: ${ctx.releaseGoal}` : "",
+    ctx?.targetAudience ? `Target audience: ${ctx.targetAudience}` : "",
+    ctx?.artistIntention ? `Artist intention: ${ctx.artistIntention}` : "",
+    ctx?.referenceTracks ? `Reference tracks: ${ctx.referenceTracks}` : "",
+  ].filter(Boolean).join("\n");
+  return `${lines}\nTelemetry JSON (null = unmeasured):\n${JSON.stringify(telemetry, null, 2)}\nReturn 4–6 cards, each citing one different non-null metric (prefer tempo, spectrum, loudness, true peak, dynamics), plus a one-sentence summary that mentions the measured tempo and key when available.`;
 }
 
 export async function interpretTrack(apiKey: string, track: TrackContext, audio: AudioMetrics | null): Promise<{ report: FullAnalysis; model: string }> {
   if (!audio?.sections.length) throw new Error("Audio measurements are unavailable. Please process this track again.");
   const telemetry = buildTelemetry(audio);
-  const { value, model } = await callGemini(apiKey, telemetryPrompt(telemetry, track.title));
+  const { value, model } = await callGemini(apiKey, telemetryPrompt(telemetry, track.title, track, audio));
   const parsed = reportSchema.safeParse(value);
   if (!parsed.success) throw new Error("Gemini returned an incomplete report. Please retry.");
   const cards = groundCards(parsed.data.cards, telemetry);
@@ -167,7 +186,9 @@ export async function interpretTrack(apiKey: string, track: TrackContext, audio:
   const r = (n: number) => Math.round(n);
   const ranking = [...st.platforms.ranking].sort((a, b) => b.fit_score - a.fit_score);
   const line = (c: InsightCard) => `${c.observation} ${c.inference}`;
-  const genreNote = "Genre isn't inferred from level data — add it under Refine analysis.";
+  const genreNote = track.genre
+    ? `Artist-declared genre: ${track.genre}. Measured ${audio.bpm != null ? `${Math.round(audio.bpm)} BPM` : "tempo unavailable"}${audio.musicalKey ? `, ${audio.musicalKey}` : ""}.`
+    : "Genre isn't inferred from audio — add it under Refine analysis.";
 
   return { model, report: {
     source: "signal-only",
@@ -181,7 +202,7 @@ export async function interpretTrack(apiKey: string, track: TrackContext, audio:
       theme: summary,
       genreReading: { aligned: false, verdict: genreNote },
       lyricsInsight: { tone: genreNote, subject: genreNote, message: genreNote, hooks: [] },
-      moodSignature: [],
+      moodSignature: audio.mood ? audio.mood.split(" · ") : [],
       producerNote: `${line(loud)} ${loud === dyn ? "" : line(dyn)}`.trim(),
     },
     hook: {
@@ -200,7 +221,7 @@ export async function interpretTrack(apiKey: string, track: TrackContext, audio:
       fits: ranking.map(p => ({ platform: p.platform, score: r(p.fit_score), reason: p.reason, projectedReach: "AI estimate" })),
     },
     improvements: cards.map(c => ({
-      area: (c.metric === "energy_lift_seconds" ? "Arrangement" : c.metric === "tempo_bpm" ? "Pacing" : "Mix balance") as "Arrangement" | "Pacing" | "Mix balance",
+      area: (c.metric === "energy_lift_seconds" ? "Arrangement" : c.metric === "tempo_bpm" ? "Pacing" : c.metric.startsWith("spectrum_") ? "Frequency balance" : "Mix balance") as "Arrangement" | "Pacing" | "Mix balance" | "Frequency balance",
       suggestion: `[${c.cited_value}] ${c.action}`, priority: (c === lead ? "high" : "medium") as "high" | "medium",
     })),
     consistency: { uploadFrequency: st.release.upload_frequency, retentionTip: st.release.retention_strategy, releaseCadence: st.release.release_cadence, growthInsight: st.release.growth_insight },
