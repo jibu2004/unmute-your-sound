@@ -8,24 +8,56 @@ export type AnalysisPayload = { analysis: FullAnalysis; audio: AudioMetrics | nu
 export const MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.8-flash"] as const;
 
 const text = z.string().trim().min(1).max(400);
+const score = z.number().min(0).max(100);
 const cardSchema = z.object({ metric: z.string().trim().min(1).max(60), cited_value: z.string().trim().min(1).max(40), observation: text, inference: text, action: text });
-const reportSchema = z.object({ cards: z.array(cardSchema).min(1).max(6), summary: text });
+const PLATFORMS = ["Spotify", "TikTok", "SoundCloud", "Club / DJ sets", "YouTube", "Instagram Reels", "Apple Music"] as const;
+const strategySchema = z.object({
+  hook: z.object({ hook_potential: score, replay_potential: score, rationale: text }),
+  audience: z.object({
+    primary_listener: text, engagement_estimate: score,
+    archetypes: z.array(z.object({ name: z.string().trim().min(1).max(60), setting: z.string().trim().min(1).max(60), affinity: score, description: text })).min(2).max(4),
+  }),
+  platforms: z.object({
+    best_platform: z.enum(PLATFORMS), release_approach: text,
+    ranking: z.array(z.object({ platform: z.enum(PLATFORMS), fit_score: score, reason: text })).min(3).max(5),
+  }),
+  release: z.object({ release_cadence: text, upload_frequency: text, retention_strategy: text, growth_insight: text }),
+});
+const reportSchema = z.object({ cards: z.array(cardSchema).min(1).max(6), summary: text, strategy: strategySchema });
+const S = { type: "string" }, N = { type: "number" };
 const cardJson = {
   type: "object",
-  properties: { metric: { type: "string" }, cited_value: { type: "string" }, observation: { type: "string" }, inference: { type: "string" }, action: { type: "string" } },
+  properties: { metric: S, cited_value: S, observation: S, inference: S, action: S },
   required: ["metric", "cited_value", "observation", "inference", "action"],
 };
-const responseSchema = { type: "object", properties: { cards: { type: "array", items: cardJson }, summary: { type: "string" } }, required: ["cards", "summary"] };
+const obj = (props: Record<string, unknown>) => ({ type: "object", properties: props, required: Object.keys(props) });
+const platformEnum = { type: "string", enum: [...PLATFORMS] };
+const strategyJson = obj({
+  hook: obj({ hook_potential: N, replay_potential: N, rationale: S }),
+  audience: obj({ primary_listener: S, engagement_estimate: N, archetypes: { type: "array", items: obj({ name: S, setting: S, affinity: N, description: S }) } }),
+  platforms: obj({ best_platform: platformEnum, release_approach: S, ranking: { type: "array", items: obj({ platform: platformEnum, fit_score: N, reason: S }) } }),
+  release: obj({ release_cadence: S, upload_frequency: S, retention_strategy: S, growth_insight: S }),
+});
+const responseSchema = obj({ cards: { type: "array", items: cardJson }, summary: S, strategy: strategyJson });
 
 const SYSTEM = `You are UNMUTE, an experienced mix engineer and streaming strategist for bedroom producers.
 You receive ONLY a JSON telemetry payload measured in the browser. You never hear the audio.
+
+PART A — "cards" (strictly grounded acoustic facts):
 Every card = Observation (a measured fact quoted from the payload) + Inference (likely listener/streaming impact, phrased as likelihood) + Action (a concrete DAW-level fix or check).
-Rules:
 - "metric" must be an exact payload key with a non-null value; "cited_value" must quote that value exactly with its unit.
 - Never invent or estimate decibels, LUFS, frequencies, BPM, keys, timestamps or any number not in the payload. Do not mention frequency ranges.
-- Null metrics are unmeasured: never discuss them as known. You may mention they are unmeasured in the summary.
+- Null metrics are unmeasured: never discuss them as known.
 - energy_lift_seconds is the biggest energy rise, NOT a confirmed hook; you may only say it "could" be a hook/drop moment.
 - No claims about lyrics, genre, mood, vocals or instruments.
+
+PART B — "strategy" (AI strategic estimates, derived from the energy/loudness profile and pacing):
+- hook: score hook_potential and replay_potential 0–100 from how early and how strongly the primary energy lift lands (earlier, bigger lifts score higher) and how dense/loud the master is. Explain in rationale referencing the energy lift timing.
+- audience: 2–4 listener archetypes with a listening setting (e.g. gym, late-night drive, club, study) suited to this dynamic/energy profile; engagement_estimate 0–100.
+- platforms: rank 3–5 platforms (prefer TikTok, Spotify, SoundCloud, Club / DJ sets) by how the loudness, dynamics and how fast the energy arrives fit each platform's norms (short-form needs early impact; streaming normalizes loudness around -14 LUFS; clubs favor dense, loud masters).
+- release: concrete rollout cadence (week-by-week), upload frequency, retention strategy and growth insight tailored to this profile.
+- Strategy is guidance, not a forecast: no stream counts, follower numbers or money. Only numbers allowed: the 0–100 scores, payload values, and simple counts of days/weeks/posts.
+- Never claim to know lyrics, genre, vocals or instruments.
 Return strict JSON only.`;
 
 export type TrackContext = {
@@ -131,33 +163,47 @@ export async function interpretTrack(apiKey: string, track: TrackContext, audio:
   const loud = byMetric("integrated_lufs") ?? byMetric("true_peak_dbtp") ?? lead;
   const dyn = byMetric("crest_factor_db") ?? byMetric("loudness_range_lu") ?? lead;
   const lift = byMetric("energy_lift_seconds");
-  const unknown = "Not assessed — insufficient signal data.";
+  const st = parsed.data.strategy;
+  const r = (n: number) => Math.round(n);
+  const ranking = [...st.platforms.ranking].sort((a, b) => b.fit_score - a.fit_score);
   const line = (c: InsightCard) => `${c.observation} ${c.inference}`;
+  const genreNote = "Genre isn't inferred from level data — add it under Refine analysis.";
 
   return { model, report: {
     source: "signal-only",
     cards,
     telemetry: {
-      release_score: null,
+      release_score: r((st.hook.hook_potential + st.audience.engagement_estimate + (ranking[0]?.fit_score ?? 0)) / 3),
       critical_flag: { timestamp: timeLabel(liftStart), headline: `${lead.cited_value} — ${lead.metric.replace(/_/g, " ")}`, tactical_action: lead.action },
-      platform_fit: { platform: "Not assessed", hook_window: `${timeLabel(liftStart)}–${timeLabel(liftEnd)}`, rationale: unknown },
+      platform_fit: { platform: st.platforms.best_platform, hook_window: `${timeLabel(liftStart)}–${timeLabel(liftEnd)}`, rationale: ranking[0]?.reason ?? st.platforms.release_approach },
     },
     phase1: {
       theme: summary,
-      genreReading: { aligned: false, verdict: unknown },
-      lyricsInsight: { tone: unknown, subject: unknown, message: unknown, hooks: [] },
+      genreReading: { aligned: false, verdict: genreNote },
+      lyricsInsight: { tone: genreNote, subject: genreNote, message: genreNote, hooks: [] },
       moodSignature: [],
       producerNote: `${line(loud)} ${loud === dyn ? "" : line(dyn)}`.trim(),
     },
     hook: {
-      hookLine: audio.energyLiftSec !== null ? `Energy lift at ${audio.energyLiftSec}s (not a verified hook)` : "Not assessed — audition this level segment",
-      startSec: liftStart, endSec: liftEnd, hookScore: 0, replayPotential: 0,
-      reason: lift ? line(lift) : "Largest measured energy rise; musical role unverified.",
+      hookLine: audio.energyLiftSec !== null ? `Energy lift at ${audio.energyLiftSec}s (AI-scored hook candidate)` : "Strongest level segment (AI-scored hook candidate)",
+      startSec: liftStart, endSec: liftEnd, hookScore: r(st.hook.hook_potential), replayPotential: r(st.hook.replay_potential),
+      reason: st.hook.rationale + (lift ? ` ${line(lift)}` : ""),
     },
-    audience: { primaryListener: unknown, engagementPrediction: 0, clusters: [] },
-    platforms: { bestPlatform: unknown, releaseStrategy: unknown, fits: [] },
-    improvements: cards.map(c => ({ area: "Mix balance" as const, suggestion: `[${c.cited_value}] ${c.action}`, priority: "medium" as const })),
-    consistency: { uploadFrequency: unknown, retentionTip: unknown, releaseCadence: unknown, growthInsight: unknown },
-    signal: { dynamics: line(dyn), loudness: line(loud), timing: lift ? line(lift) : unknown, structure: summary },
+    audience: {
+      primaryListener: st.audience.primary_listener,
+      engagementPrediction: r(st.audience.engagement_estimate),
+      clusters: st.audience.archetypes.map(a => ({ name: a.name, ageRange: a.setting, affinity: r(a.affinity), description: a.description })),
+    },
+    platforms: {
+      bestPlatform: st.platforms.best_platform,
+      releaseStrategy: st.platforms.release_approach,
+      fits: ranking.map(p => ({ platform: p.platform, score: r(p.fit_score), reason: p.reason, projectedReach: "AI estimate" })),
+    },
+    improvements: cards.map(c => ({
+      area: (c.metric === "energy_lift_seconds" ? "Arrangement" : c.metric === "tempo_bpm" ? "Pacing" : "Mix balance") as "Arrangement" | "Pacing" | "Mix balance",
+      suggestion: `[${c.cited_value}] ${c.action}`, priority: (c === lead ? "high" : "medium") as "high" | "medium",
+    })),
+    consistency: { uploadFrequency: st.release.upload_frequency, retentionTip: st.release.retention_strategy, releaseCadence: st.release.release_cadence, growthInsight: st.release.growth_insight },
+    signal: { dynamics: line(dyn), loudness: line(loud), timing: lift ? line(lift) : st.hook.rationale, structure: summary },
   } };
 }
