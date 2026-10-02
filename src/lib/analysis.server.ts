@@ -163,33 +163,47 @@ export async function interpretTrack(apiKey: string, track: TrackContext, audio:
   const loud = byMetric("integrated_lufs") ?? byMetric("true_peak_dbtp") ?? lead;
   const dyn = byMetric("crest_factor_db") ?? byMetric("loudness_range_lu") ?? lead;
   const lift = byMetric("energy_lift_seconds");
-  const unknown = "Not assessed — insufficient signal data.";
+  const st = parsed.data.strategy;
+  const r = (n: number) => Math.round(n);
+  const ranking = [...st.platforms.ranking].sort((a, b) => b.fit_score - a.fit_score);
   const line = (c: InsightCard) => `${c.observation} ${c.inference}`;
+  const genreNote = "Genre isn't inferred from level data — add it under Refine analysis.";
 
   return { model, report: {
     source: "signal-only",
     cards,
     telemetry: {
-      release_score: null,
+      release_score: r((st.hook.hook_potential + st.audience.engagement_estimate + (ranking[0]?.fit_score ?? 0)) / 3),
       critical_flag: { timestamp: timeLabel(liftStart), headline: `${lead.cited_value} — ${lead.metric.replace(/_/g, " ")}`, tactical_action: lead.action },
-      platform_fit: { platform: "Not assessed", hook_window: `${timeLabel(liftStart)}–${timeLabel(liftEnd)}`, rationale: unknown },
+      platform_fit: { platform: st.platforms.best_platform, hook_window: `${timeLabel(liftStart)}–${timeLabel(liftEnd)}`, rationale: ranking[0]?.reason ?? st.platforms.release_approach },
     },
     phase1: {
       theme: summary,
-      genreReading: { aligned: false, verdict: unknown },
-      lyricsInsight: { tone: unknown, subject: unknown, message: unknown, hooks: [] },
+      genreReading: { aligned: false, verdict: genreNote },
+      lyricsInsight: { tone: genreNote, subject: genreNote, message: genreNote, hooks: [] },
       moodSignature: [],
       producerNote: `${line(loud)} ${loud === dyn ? "" : line(dyn)}`.trim(),
     },
     hook: {
-      hookLine: audio.energyLiftSec !== null ? `Energy lift at ${audio.energyLiftSec}s (not a verified hook)` : "Not assessed — audition this level segment",
-      startSec: liftStart, endSec: liftEnd, hookScore: 0, replayPotential: 0,
-      reason: lift ? line(lift) : "Largest measured energy rise; musical role unverified.",
+      hookLine: audio.energyLiftSec !== null ? `Energy lift at ${audio.energyLiftSec}s (AI-scored hook candidate)` : "Strongest level segment (AI-scored hook candidate)",
+      startSec: liftStart, endSec: liftEnd, hookScore: r(st.hook.hook_potential), replayPotential: r(st.hook.replay_potential),
+      reason: st.hook.rationale + (lift ? ` ${line(lift)}` : ""),
     },
-    audience: { primaryListener: unknown, engagementPrediction: 0, clusters: [] },
-    platforms: { bestPlatform: unknown, releaseStrategy: unknown, fits: [] },
-    improvements: cards.map(c => ({ area: "Mix balance" as const, suggestion: `[${c.cited_value}] ${c.action}`, priority: "medium" as const })),
-    consistency: { uploadFrequency: unknown, retentionTip: unknown, releaseCadence: unknown, growthInsight: unknown },
-    signal: { dynamics: line(dyn), loudness: line(loud), timing: lift ? line(lift) : unknown, structure: summary },
+    audience: {
+      primaryListener: st.audience.primary_listener,
+      engagementPrediction: r(st.audience.engagement_estimate),
+      clusters: st.audience.archetypes.map(a => ({ name: a.name, ageRange: a.setting, affinity: r(a.affinity), description: a.description })),
+    },
+    platforms: {
+      bestPlatform: st.platforms.best_platform,
+      releaseStrategy: st.platforms.release_approach,
+      fits: ranking.map(p => ({ platform: p.platform, score: r(p.fit_score), reason: p.reason, projectedReach: "AI estimate" })),
+    },
+    improvements: cards.map(c => ({
+      area: (c.metric === "energy_lift_seconds" ? "Arrangement" : c.metric === "tempo_bpm" ? "Pacing" : "Mix balance") as "Arrangement" | "Pacing" | "Mix balance",
+      suggestion: `[${c.cited_value}] ${c.action}`, priority: (c === lead ? "high" : "medium") as "high" | "medium",
+    })),
+    consistency: { uploadFrequency: st.release.upload_frequency, retentionTip: st.release.retention_strategy, releaseCadence: st.release.release_cadence, growthInsight: st.release.growth_insight },
+    signal: { dynamics: line(dyn), loudness: line(loud), timing: lift ? line(lift) : st.hook.rationale, structure: summary },
   } };
 }
