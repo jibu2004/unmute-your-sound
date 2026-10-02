@@ -5,7 +5,7 @@ import type { AudioMetrics } from "./audio-metrics";
 export type { AudioMetrics } from "./audio-metrics";
 
 export type AnalysisPayload = { analysis: FullAnalysis; audio: AudioMetrics | null };
-export const MODELS = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-3.8-flash"] as const;
+export const MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.8-flash"] as const;
 
 const text = z.string().trim().min(1).max(400);
 const cardSchema = z.object({ metric: z.string().trim().min(1).max(60), cited_value: z.string().trim().min(1).max(40), observation: text, inference: text, action: text });
