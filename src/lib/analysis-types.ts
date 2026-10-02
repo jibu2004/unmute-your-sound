@@ -59,6 +59,7 @@ export type ConsistencyStrategy = {
 export type FullAnalysis = {
   source?: "signal-only";
   signal?: { dynamics: string; loudness: string; timing: string; structure: string };
+  cards?: InsightCard[];
   telemetry?: {
     release_score: number | null;
     critical_flag: { timestamp: string; headline: string; tactical_action: string };
@@ -70,4 +71,12 @@ export type FullAnalysis = {
   platforms: PlatformAnalysis;
   improvements: Improvement[];
   consistency: ConsistencyStrategy;
+};
+
+export type InsightCard = {
+  metric: string; // payload key cited
+  cited_value: string; // exact value + unit, e.g. "-8.1 LUFS"
+  observation: string;
+  inference: string;
+  action: string;
 };

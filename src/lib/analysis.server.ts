@@ -1,24 +1,32 @@
-// Server-only signal interpretation. No audio bytes or unmeasured musical claims reach Gemini.
+// Server-only telemetry interpretation. Gemini receives only browser-measured JSON, never audio.
 import { z } from "zod";
-import type { FullAnalysis } from "./analysis-types";
+import type { FullAnalysis, InsightCard } from "./analysis-types";
 import type { AudioMetrics } from "./audio-metrics";
 export type { AudioMetrics } from "./audio-metrics";
 
 export type AnalysisPayload = { analysis: FullAnalysis; audio: AudioMetrics | null };
-const MODELS = ["gemini-2.0-flash", "gemini-1.5-flash"] as const;
-const observation = z.string().trim().min(1).max(400);
-const signalSchema = z.object({
-  dynamics: observation,
-  loudness: observation,
-  timing: observation,
-  structure: observation,
-  action: observation,
-});
-const responseSchema = {
+export const MODELS = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-3.8-flash"] as const;
+
+const text = z.string().trim().min(1).max(400);
+const cardSchema = z.object({ metric: z.string().trim().min(1).max(60), cited_value: z.string().trim().min(1).max(40), observation: text, inference: text, action: text });
+const reportSchema = z.object({ cards: z.array(cardSchema).min(1).max(6), summary: text });
+const cardJson = {
   type: "object",
-  properties: Object.fromEntries(["dynamics", "loudness", "timing", "structure", "action"].map(key => [key, { type: "string" }])),
-  required: ["dynamics", "loudness", "timing", "structure", "action"],
+  properties: { metric: { type: "string" }, cited_value: { type: "string" }, observation: { type: "string" }, inference: { type: "string" }, action: { type: "string" } },
+  required: ["metric", "cited_value", "observation", "inference", "action"],
 };
+const responseSchema = { type: "object", properties: { cards: { type: "array", items: cardJson }, summary: { type: "string" } }, required: ["cards", "summary"] };
+
+const SYSTEM = `You are UNMUTE, an experienced mix engineer and streaming strategist for bedroom producers.
+You receive ONLY a JSON telemetry payload measured in the browser. You never hear the audio.
+Every card = Observation (a measured fact quoted from the payload) + Inference (likely listener/streaming impact, phrased as likelihood) + Action (a concrete DAW-level fix or check).
+Rules:
+- "metric" must be an exact payload key with a non-null value; "cited_value" must quote that value exactly with its unit.
+- Never invent or estimate decibels, LUFS, frequencies, BPM, keys, timestamps or any number not in the payload. Do not mention frequency ranges.
+- Null metrics are unmeasured: never discuss them as known. You may mention they are unmeasured in the summary.
+- energy_lift_seconds is the biggest energy rise, NOT a confirmed hook; you may only say it "could" be a hook/drop moment.
+- No claims about lyrics, genre, mood, vocals or instruments.
+Return strict JSON only.`;
 
 export type TrackContext = {
   title: string;
@@ -38,11 +46,11 @@ function timeLabel(sec: number) {
   return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
 }
 
-async function callGemini(apiKey: string, prompt: string): Promise<{ value: unknown; model: string }> {
+export async function callGemini(apiKey: string, prompt: string): Promise<{ value: unknown; model: string; status: number }> {
   const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: `You interpret a browser-derived audio signal summary for music producers. The recording itself is NOT supplied. Only discuss the supplied sample peak, approximate loudness (if present), duration, and estimated level-change segments. Do not claim to know tempo, drift, lyrics, hook, genre, mood, vocals, instruments, dynamics beyond the provided measurements, musical structure, or audience/platform fit. No true peak or clipping diagnosis from sample peak alone. State "not assessed" or "insufficient signal data" for unavailable measures. Give a specific listening/checking action that is conditional, not an asserted fault. No invented numbers or claims of hearing. Return short strict JSON.` }] },
+    systemInstruction: { parts: [{ text: SYSTEM }] },
     contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: { responseMimeType: "application/json", responseSchema },
+    generationConfig: { temperature: 0.1, responseMimeType: "application/json", responseSchema },
   });
   let response: Response | undefined;
   let model: string = MODELS[0];
@@ -55,54 +63,101 @@ async function callGemini(apiKey: string, prompt: string): Promise<{ value: unkn
       if (response.status !== 429 && response.status !== 503) break;
       if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1000));
     }
-    if (response?.status !== 404) break;
+    if (response?.ok) break;
   }
   if (!response) throw new Error("Gemini analysis unavailable. Please retry.");
   if (!response.ok) {
-    // Never log the request URL: it carries the API key.
-    const code = response.status;
-    if (code === 404) throw new Error("Gemini 2.0 Flash and 1.5 Flash are unavailable for this API key. Your recording is safe; choose an available model to finish the report.");
+    const code = response.status; // never log the URL: it carries the key
     if (code === 401 || code === 403) throw new Error("Gemini access failed. Check the saved API key and permissions.");
     if (code === 429 || code === 503) throw new Error("Gemini is busy right now. Your recording is safe; please retry shortly.");
     throw new Error(`Gemini analysis unavailable (${code}). Your recording is safe.`);
   }
   const json = await response.json();
-  const text = json.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("");
-  if (!text) throw new Error("Gemini returned no signal interpretation. Please retry.");
-  try { return { value: JSON.parse(text), model }; }
-  catch { throw new Error("Gemini returned an invalid signal interpretation. Please retry."); }
+  const out = json.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("");
+  if (!out) throw new Error("Gemini returned no interpretation. Please retry.");
+  try { return { value: JSON.parse(out), model, status: response.status }; }
+  catch { throw new Error("Gemini returned invalid JSON. Please retry."); }
 }
 
-/** Signal-only report; no model output can supply unsupported scores or musical facts. */
+export type Telemetry = Record<string, number | null>;
+
+export function buildTelemetry(audio: AudioMetrics): Telemetry {
+  return {
+    duration_seconds: Math.round(audio.durationSeconds * 10) / 10,
+    integrated_lufs: audio.integratedLufs,
+    true_peak_dbtp: audio.truePeakDbtp,
+    sample_peak_dbfs: audio.samplePeakDbfs,
+    crest_factor_db: audio.crestFactorDb,
+    loudness_range_lu: audio.loudnessRangeLu,
+    energy_lift_seconds: audio.energyLiftSec,
+    tempo_bpm: audio.bpm,
+  };
+}
+
+/** Grounding check: keep only cards whose numbers all come from the payload. */
+export function groundCards(cards: InsightCard[], telemetry: Telemetry): InsightCard[] {
+  const allowed = Object.values(telemetry).filter((v): v is number => v !== null);
+  const known = (n: number) => allowed.some(v => Math.abs(Math.abs(v) - Math.abs(n)) < 0.051 || Math.abs(Math.round(v) - n) === 0);
+  const timeOk = (m: string, s: string) => known(Number(m) * 60 + Number(s));
+  return cards.filter(card => {
+    if (telemetry[card.metric] === undefined || telemetry[card.metric] === null) return false;
+    const all = `${card.cited_value} ${card.observation} ${card.inference} ${card.action}`;
+    for (const t of all.matchAll(/(\d+):(\d{2})/g)) if (!timeOk(t[1], t[2])) return false;
+    const stripped = all.replace(/\d+:\d{2}/g, " ");
+    const nums = [...stripped.matchAll(/-?\d+(?:\.\d+)?/g)].map(m => Number(m[0]));
+    return nums.every(n => known(n) || (Number.isInteger(n) && Math.abs(n) <= 4)); // allow small step counts (e.g. "1–2 dB")
+  });
+}
+
+export function telemetryPrompt(telemetry: Telemetry, title?: string) {
+  return `${title ? `Track title (identifier only): ${title}\n` : ""}Telemetry JSON (null = unmeasured):\n${JSON.stringify(telemetry, null, 2)}\nReturn 3–5 cards, each citing one non-null metric, plus a one-sentence summary.`;
+}
+
 export async function interpretTrack(apiKey: string, track: TrackContext, audio: AudioMetrics | null): Promise<{ report: FullAnalysis; model: string }> {
   if (!audio?.sections.length) throw new Error("Audio measurements are unavailable. Please process this track again.");
+  const telemetry = buildTelemetry(audio);
+  const { value, model } = await callGemini(apiKey, telemetryPrompt(telemetry, track.title));
+  const parsed = reportSchema.safeParse(value);
+  if (!parsed.success) throw new Error("Gemini returned an incomplete report. Please retry.");
+  const cards = groundCards(parsed.data.cards, telemetry);
+  if (!cards.length) throw new Error("Gemini's answer cited numbers we did not measure, so it was rejected. Please retry.");
+  const summary = parsed.data.summary.replace(/-?\d+(?:\.\d+)?/g, m => (groundCards([{ metric: "duration_seconds", cited_value: "", observation: m, inference: "x", action: "x" }], telemetry).length ? m : "—"));
+
   const first = audio.sections[0];
-  const loudness = audio.integratedLufs === null ? "unavailable" : `${audio.integratedLufs} LUFS (approximate browser estimate)`;
-  const { value, model } = await callGemini(apiKey, `Track title (identifier only): ${track.title}\nBrowser-derived signal summary (no audio sent):\nDuration: ${audio.durationSeconds.toFixed(1)} seconds\nSample peak: ${audio.samplePeakDbfs} dBFS (not true peak)\nIntegrated loudness: ${loudness}\nLevel-change candidates, NOT song sections: ${audio.sections.map(s => `${s.label} ${timeLabel(s.startSec)}–${timeLabel(s.endSec)}`).join("; ")}\nBPM, timing drift, dynamic range, genre, mood, lyrics, vocal hooks, musical structure and listener behavior: not measured. Discuss only what these measurements support. Return dynamics, loudness, timing, structure and one conditional action.`);
-  const parsed = signalSchema.safeParse(value);
-  if (!parsed.success) throw new Error("Gemini returned an incomplete signal report. Please retry.");
-  const signal = parsed.data;
-  const window = `${timeLabel(first.startSec)}–${timeLabel(first.endSec)}`;
+  const liftStart = audio.energyLiftSec ?? first.startSec;
+  const liftEnd = Math.min(audio.durationSeconds, liftStart + 15);
+  const lead = cards[0];
+  const byMetric = (k: string) => cards.find(c => c.metric === k);
+  const loud = byMetric("integrated_lufs") ?? byMetric("true_peak_dbtp") ?? lead;
+  const dyn = byMetric("crest_factor_db") ?? byMetric("loudness_range_lu") ?? lead;
+  const lift = byMetric("energy_lift_seconds");
   const unknown = "Not assessed — insufficient signal data.";
+  const line = (c: InsightCard) => `${c.observation} ${c.inference}`;
+
   return { model, report: {
     source: "signal-only",
+    cards,
     telemetry: {
       release_score: null,
-      critical_flag: { timestamp: timeLabel(first.startSec), headline: "Level segment for review", tactical_action: signal.action },
-      platform_fit: { platform: "Not assessed", hook_window: window, rationale: unknown },
+      critical_flag: { timestamp: timeLabel(liftStart), headline: `${lead.cited_value} — ${lead.metric.replace(/_/g, " ")}`, tactical_action: lead.action },
+      platform_fit: { platform: "Not assessed", hook_window: `${timeLabel(liftStart)}–${timeLabel(liftEnd)}`, rationale: unknown },
     },
     phase1: {
-      theme: signal.structure,
+      theme: summary,
       genreReading: { aligned: false, verdict: unknown },
       lyricsInsight: { tone: unknown, subject: unknown, message: unknown, hooks: [] },
       moodSignature: [],
-      producerNote: `${signal.dynamics} ${signal.loudness}`,
+      producerNote: `${line(loud)} ${loud === dyn ? "" : line(dyn)}`.trim(),
     },
-    hook: { hookLine: "Not assessed — audition this level segment", startSec: first.startSec, endSec: first.endSec, hookScore: 0, replayPotential: 0, reason: "This window is a browser-estimated level segment, not a detected vocal or musical hook." },
+    hook: {
+      hookLine: audio.energyLiftSec !== null ? `Energy lift at ${audio.energyLiftSec}s (not a verified hook)` : "Not assessed — audition this level segment",
+      startSec: liftStart, endSec: liftEnd, hookScore: 0, replayPotential: 0,
+      reason: lift ? line(lift) : "Largest measured energy rise; musical role unverified.",
+    },
     audience: { primaryListener: unknown, engagementPrediction: 0, clusters: [] },
     platforms: { bestPlatform: unknown, releaseStrategy: unknown, fits: [] },
-    improvements: [{ area: "Mix balance", suggestion: signal.action, priority: "medium" }],
+    improvements: cards.map(c => ({ area: "Mix balance" as const, suggestion: `[${c.cited_value}] ${c.action}`, priority: "medium" as const })),
     consistency: { uploadFrequency: unknown, retentionTip: unknown, releaseCadence: unknown, growthInsight: unknown },
-    signal: { dynamics: signal.dynamics, loudness: signal.loudness, timing: signal.timing, structure: signal.structure },
+    signal: { dynamics: line(dyn), loudness: line(loud), timing: lift ? line(lift) : unknown, structure: summary },
   } };
 }
