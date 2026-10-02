@@ -124,6 +124,9 @@ export function buildTelemetry(audio: AudioMetrics): Telemetry {
     crest_factor_db: audio.crestFactorDb,
     loudness_range_lu: audio.loudnessRangeLu,
     energy_lift_seconds: audio.energyLiftSec,
+    hook_candidate_start_seconds: audio.hookStartSec ?? null,
+    hook_candidate_end_seconds: audio.hookEndSec ?? null,
+    hook_repetition_pct: audio.hookRepetitionPct ?? null,
     tempo_bpm: audio.bpm,
     key_confidence_pct: audio.keyConfidence ?? null,
     signal_energy_index: audio.energy,
@@ -175,8 +178,8 @@ export async function interpretTrack(apiKey: string, track: TrackContext, audio:
   const summary = parsed.data.summary.replace(/-?\d+(?:\.\d+)?/g, m => (groundCards([{ metric: "duration_seconds", cited_value: "", observation: m, inference: "x", action: "x" }], telemetry).length ? m : "—"));
 
   const first = audio.sections[0];
-  const liftStart = audio.energyLiftSec ?? first.startSec;
-  const liftEnd = Math.min(audio.durationSeconds, liftStart + 15);
+  const liftStart = audio.hookStartSec ?? audio.energyLiftSec ?? first.startSec;
+  const liftEnd = audio.hookEndSec ?? Math.min(audio.durationSeconds, liftStart + 15);
   const lead = cards[0];
   const byMetric = (k: string) => cards.find(c => c.metric === k);
   const loud = byMetric("integrated_lufs") ?? byMetric("true_peak_dbtp") ?? lead;
@@ -206,7 +209,7 @@ export async function interpretTrack(apiKey: string, track: TrackContext, audio:
       producerNote: `${line(loud)} ${loud === dyn ? "" : line(dyn)}`.trim(),
     },
     hook: {
-      hookLine: audio.energyLiftSec !== null ? `Energy lift at ${audio.energyLiftSec}s (AI-scored hook candidate)` : "Strongest level segment (AI-scored hook candidate)",
+      hookLine: audio.hookStartSec != null ? `Most-repeated harmonic section at ${timeLabel(liftStart)} (${audio.hookRepetitionPct ?? "--"}% repetition match)` : audio.energyLiftSec !== null ? `Energy lift at ${audio.energyLiftSec}s (AI-scored hook candidate)` : "Strongest level segment (AI-scored hook candidate)",
       startSec: liftStart, endSec: liftEnd, hookScore: r(st.hook.hook_potential), replayPotential: r(st.hook.replay_potential),
       reason: st.hook.rationale + (lift ? ` ${line(lift)}` : ""),
     },

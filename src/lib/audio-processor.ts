@@ -145,6 +145,7 @@ export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<A
     }));
     let bpm: number | null = null, musicalKey: string | null = null, keyConfidence: number | null = null, mode: "major" | "minor" | null = null;
     let spectrum: AudioMetrics["spectrum"] = null;
+    let hook: { startSec: number; endSec: number; repetitionPct: number } | null = null;
     try {
       const mono = mixMono(channels);
       const tempo = detectTempo(mono, fs);
@@ -152,6 +153,7 @@ export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<A
       const key = detectKey(mono, fs);
       if (key) { musicalKey = key.key; mode = key.mode; keyConfidence = Math.round(key.confidence * 100); }
       spectrum = spectralBands(mono, fs);
+      hook = detectHookCandidate(mono, fs, levels, duration);
     } catch { /* leave musical metrics null */ }
     // Signal energy index: integrated loudness mapped -30..-6 LUFS -> 0..100 (measured, not AI).
     const energy = integratedLufs != null ? Math.max(0, Math.min(100, Math.round(((integratedLufs + 30) / 24) * 100))) : null;
@@ -159,6 +161,7 @@ export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<A
       source: "browser-dsp", durationSeconds: duration,
       bpm, musicalKey, keyConfidence, spectrum, energy, mood: moodFrom(mode, bpm, energy),
       samplePeakDbfs: round1(db(peak)), truePeakDbtp, integratedLufs, crestFactorDb, loudnessRangeLu, energyLiftSec,
+      hookStartSec: hook?.startSec ?? null, hookEndSec: hook?.endSec ?? null, hookRepetitionPct: hook?.repetitionPct ?? null,
       loudnessImpression: "Not assessed", vocalPresence: ctx.vocalPresence ? `${ctx.vocalPresence} (artist-declared)` : "Not declared", instrumentation: [],
       productionNotes: "BS.1770-4 loudness, 4x true peak, spectral-flux tempo, Krumhansl-Schmuckler key and FFT band balance, all measured in the browser.", sections,
     };
