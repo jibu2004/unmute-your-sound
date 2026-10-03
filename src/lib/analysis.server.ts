@@ -85,7 +85,7 @@ export async function callGemini(apiKey: string, prompt: string): Promise<{ valu
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: SYSTEM }] },
     contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.2, responseMimeType: "application/json", responseSchema },
+    generationConfig: { temperature: 0.1, responseMimeType: "application/json", responseSchema },
   });
   let response: Response | undefined;
   let model: string = MODELS[0];
