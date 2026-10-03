@@ -206,7 +206,10 @@ function mixMono(channels: Float32Array[]): Float32Array {
   return out;
 }
 
-/** Onset-strength autocorrelation tempo estimate (spectral flux, ~86 Hz frame rate). */
+/**
+ * Comb-filter tempo estimate (60–180 BPM): spectral-flux onset envelope scored against
+ * pulse trains at each candidate period, with octave (half/double-time) resolution.
+ */
 export function detectTempo(mono: Float32Array, fs: number): { bpm: number; confidence: number } | null {
   const size = 1024, hop = 512, frameRate = fs / hop;
   const frames = Math.floor((mono.length - size) / hop);
@@ -219,30 +222,42 @@ export function detectTempo(mono: Float32Array, fs: number): { bpm: number; conf
     if (prev) for (let k = 1; k < mag.length; k++) { const d = Math.log1p(mag[k] * 10) - Math.log1p(prev[k] * 10); if (d > 0) s += d; }
     flux[f] = s; prev = mag;
   }
-  // Remove local mean so sustained pads don't dominate.
   const w = Math.round(frameRate / 2), onset = new Float64Array(frames);
   for (let i = 0; i < frames; i++) { let m = 0, c = 0; for (let j = Math.max(0, i - w); j < Math.min(frames, i + w); j++) { m += flux[j]; c++; } onset[i] = Math.max(0, flux[i] - m / c); }
-  const minLag = Math.floor(frameRate * 60 / 200), maxLag = Math.ceil(frameRate * 60 / 60);
-  const ac: number[] = [];
-  for (let lag = 0; lag <= maxLag + 1; lag++) { let s = 0; for (let i = lag; i < frames; i++) s += onset[i] * onset[i - lag]; ac.push(s); }
-  let best = -1, bestLag = 0;
-  for (let lag = minLag; lag <= maxLag; lag++) {
-    const bpm = 60 * frameRate / lag;
-    const prior = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 120) / 0.9, 2)); // log-Gaussian tempo prior
-    const score = (ac[lag] + 0.5 * (ac[lag * 2] ?? 0)) * prior;
-    if (score > best) { best = score; bestLag = lag; }
-  }
-  if (!bestLag || ac[0] <= 0) return null;
-  // Parabolic refinement for sub-frame lag precision.
-  const y0 = ac[bestLag - 1], y1 = ac[bestLag], y2 = ac[bestLag + 1];
-  const denom = y0 - 2 * y1 + y2;
-  const lag = denom !== 0 ? bestLag + 0.5 * (y0 - y2) / denom : bestLag;
-  return { bpm: round1(60 * frameRate / lag), confidence: Math.max(0, Math.min(1, ac[bestLag] / ac[0])) };
+  const total = onset.reduce((a, b) => a + b, 0);
+  if (total <= 0) return null;
+  // Comb filter: for each period, best phase alignment of a pulse train (beats + half-beats).
+  const comb = (bpm: number) => {
+    const period = 60 * frameRate / bpm;
+    let best = 0;
+    const phases = Math.max(1, Math.floor(period));
+    for (let p = 0; p < phases; p++) {
+      let s = 0, n = 0;
+      for (let t = p; t < frames; t += period) { const i = Math.round(t); s += onset[i] ?? 0; const h = Math.round(t + period / 2); s += 0.5 * (onset[h] ?? 0); n++; }
+      if (n && s / n > best) best = s / n;
+    }
+    return best;
+  };
+  const scores: { bpm: number; s: number }[] = [];
+  for (let bpm = 60; bpm <= 180; bpm += 0.5) scores.push({ bpm, s: comb(bpm) });
+  const mean = scores.reduce((a, b) => a + b.s, 0) / scores.length;
+  // Octave resolution: prefer the faster octave when it scores nearly as well (avoids half-time).
+  const prior = (b: number) => Math.exp(-0.5 * Math.pow(Math.log2(b / 115) / 1.0, 2));
+  scores.sort((a, b) => b.s * prior(b.bpm) - a.s * prior(a.bpm));
+  let pick = scores[0];
+  const dbl = scores.find(s => Math.abs(s.bpm - pick.bpm * 2) <= 1);
+  if (dbl && dbl.s >= pick.s * 0.9) pick = dbl;
+  // Fine refinement ±1 BPM at 0.1 resolution.
+  let fine = pick;
+  for (let b = pick.bpm - 1; b <= pick.bpm + 1; b += 0.1) { const s = comb(b); if (s > fine.s) fine = { bpm: b, s }; }
+  return { bpm: round1(fine.bpm), confidence: Math.max(0, Math.min(1, (fine.s - mean) / (fine.s || 1))) };
 }
 
 const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-const MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
-const MINOR = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+const KS_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const KS_MINOR = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+const T_MAJOR = [5.0, 2.0, 3.5, 2.0, 4.5, 4.0, 2.0, 4.5, 2.0, 3.5, 1.5, 4.0];
+const T_MINOR = [5.0, 2.0, 3.5, 4.5, 2.0, 4.0, 2.0, 4.5, 3.5, 2.0, 1.5, 4.0];
 function corr(a: number[], b: number[]) {
   const ma = a.reduce((s, v) => s + v, 0) / 12, mb = b.reduce((s, v) => s + v, 0) / 12;
   let n = 0, da = 0, db2 = 0;
@@ -250,7 +265,7 @@ function corr(a: number[], b: number[]) {
   return da && db2 ? n / Math.sqrt(da * db2) : 0;
 }
 
-/** Chromagram (65 Hz–2 kHz) correlated with Krumhansl-Schmuckler profiles. */
+/** 12-semitone chromagram (65 Hz–2 kHz, log-compressed per frame) correlated with Krumhansl-Schmuckler + Temperley profiles. */
 export function detectKey(mono: Float32Array, fs: number): { key: string; mode: "major" | "minor"; confidence: number } | null {
   const size = 16384, frames = Math.floor(mono.length / size);
   if (frames < 3) return null;
@@ -258,19 +273,22 @@ export function detectKey(mono: Float32Array, fs: number): { key: string; mode: 
   const chroma = new Array(12).fill(0);
   for (let f = 0; f < frames; f += step) {
     const mag = magnitudes(mono, f * size, size);
+    const c = new Array(12).fill(0);
     for (let k = 1; k < mag.length; k++) {
       const freq = k * fs / size;
       if (freq < 65 || freq > 2000) continue;
       const pc = ((Math.round(12 * Math.log2(freq / 440)) % 12) + 12 + 9) % 12; // A=9
-      chroma[pc] += mag[k] * mag[k];
+      c[pc] += mag[k] * mag[k];
     }
+    const mx = Math.max(...c);
+    if (mx > 0) for (let i = 0; i < 12; i++) chroma[i] += Math.log1p(100 * c[i] / mx); // per-frame normalise so loud frames don't dominate
   }
   if (chroma.every(v => v === 0)) return null;
   const scores: { key: string; mode: "major" | "minor"; r: number }[] = [];
   for (let t = 0; t < 12; t++) {
     const rot = (p: number[]) => p.map((_, i) => p[(i - t + 12) % 12]);
-    scores.push({ key: `${NOTES[t]} major`, mode: "major", r: corr(chroma, rot(MAJOR)) });
-    scores.push({ key: `${NOTES[t]} minor`, mode: "minor", r: corr(chroma, rot(MINOR)) });
+    scores.push({ key: `${NOTES[t]} major`, mode: "major", r: (corr(chroma, rot(KS_MAJOR)) + corr(chroma, rot(T_MAJOR))) / 2 });
+    scores.push({ key: `${NOTES[t]} minor`, mode: "minor", r: (corr(chroma, rot(KS_MINOR)) + corr(chroma, rot(T_MINOR))) / 2 });
   }
   scores.sort((a, b) => b.r - a.r);
   return { key: scores[0].key, mode: scores[0].mode, confidence: Math.max(0, Math.min(1, scores[0].r - scores[1].r + scores[0].r / 2)) };
