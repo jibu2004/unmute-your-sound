@@ -233,7 +233,8 @@ export function detectTempo(mono: Float32Array, fs: number): { bpm: number; conf
     const phases = Math.max(1, Math.floor(period));
     for (let p = 0; p < phases; p++) {
       let s = 0, n = 0;
-      for (let t = p; t < frames; t += period) { const i = Math.round(t); s += onset[i] ?? 0; const h = Math.round(t + period / 2); s += 0.5 * (onset[h] ?? 0); n++; }
+      // On-beat energy minus off-beat (half-period) energy: rejects half-time and 1.5x aliases.
+      for (let t = p; t < frames; t += period) { s += onset[Math.round(t)] ?? 0; s -= 0.5 * (onset[Math.round(t + period / 2)] ?? 0); n++; }
       if (n && s / n > best) best = s / n;
     }
     return best;
@@ -246,7 +247,7 @@ export function detectTempo(mono: Float32Array, fs: number): { bpm: number; conf
   scores.sort((a, b) => b.s * prior(b.bpm) - a.s * prior(a.bpm));
   let pick = scores[0];
   const dbl = scores.find(s => Math.abs(s.bpm - pick.bpm * 2) <= 1);
-  if (dbl && dbl.s >= pick.s * 0.9) pick = dbl;
+  if (dbl && dbl.s >= pick.s * 0.95) pick = dbl;
   // Fine refinement ±1 BPM at 0.1 resolution.
   let fine = pick;
   for (let b = pick.bpm - 1; b <= pick.bpm + 1; b += 0.1) { const s = comb(b); if (s > fine.s) fine = { bpm: b, s }; }
