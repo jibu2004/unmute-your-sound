@@ -33,10 +33,25 @@ function SignalBar({ value, amber = false }: { value: number; amber?: boolean })
 
 type Win = { start: number; end: number };
 const primaryKey = (id: string | null) => `unmute:primary-hook:${id ?? "local"}`;
-export function readPrimaryHook(trackId: string | null): (Win & { source: "A" | "B" }) | null {
+export type PrimaryHook = Win & { source: "A" | "B"; mode?: "single" | "ab"; arc?: Win };
+export function readPrimaryHook(trackId: string | null): PrimaryHook | null {
   if (typeof window === "undefined") return null;
   try { const v = sessionStorage.getItem(primaryKey(trackId)); return v ? JSON.parse(v) : null; } catch { return null; }
 }
+
+/** Downstream phases follow the producer-confirmed hook for this track. */
+export function usePrimaryHook(trackId: string | null) {
+  const [p, setP] = useState<PrimaryHook | null>(null);
+  useEffect(() => {
+    setP(readPrimaryHook(trackId));
+    const on = (e: Event) => { const d = (e as CustomEvent).detail; if (d?.trackId === trackId) setP(readPrimaryHook(trackId)); };
+    window.addEventListener("unmute:primary-hook", on);
+    return () => window.removeEventListener("unmute:primary-hook", on);
+  }, [trackId]);
+  return p;
+}
+const modeKey = (id: string | null) => `unmute:hook-mode:${id ?? "local"}`;
+const arcKey = (id: string | null) => `unmute:hook-arc:${id ?? "local"}`;
 
 type Env = { env: Float32Array; rate: number; mean: number };
 const envMean = (r: Env, a: number, b: number) => { const i = Math.max(0, Math.floor(a * r.rate)), j = Math.min(r.env.length, Math.ceil(b * r.rate)); if (j <= i) return 0; let s = 0; for (let k = i; k < j; k++) s += r.env[k]; return s / (j - i); };
@@ -59,20 +74,54 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const [rms, setRms] = useState<Env | null>(null);
   const rawLen = Math.max(3, hook.endSec - hook.startSec);
   // Candidate A starts on the phrase-boundary onset, not mid-phrase.
-  const candA: Win = useMemo(() => {
+  const detectedA: Win = useMemo(() => {
     if (!rms) return { start: hook.startSec, end: hook.endSec };
     const st = snapToOnset(rms, hook.startSec, 35, 2, bpm);
     return { start: st, end: Math.min(total, st + rawLen) };
   }, [rms, hook.startSec, hook.endSec, bpm, total, rawLen]);
+  // Breakdown detection: in the back half, the strongest point where the band drops out (energy falls) and stays low-ish for 15 s.
+  const breakdown: Win | null = useMemo(() => {
+    if (!rms) return null;
+    let best = -1, bestDrop = 3;
+    for (let x = Math.max(12, total * 0.5); x + 15 <= total; x += 0.5) {
+      const before = envMean(rms, x - 12, x), after = envMean(rms, x, x + 15);
+      if (before <= 0 || after <= 0) continue;
+      const drop = 20 * Math.log10(before / after);
+      if (drop > bestDrop) { bestDrop = drop; best = x; }
+    }
+    if (best < 0) return null;
+    const st = Math.round(best * 2) / 2;
+    return { start: st, end: Math.min(total, st + 31) };
+  }, [rms, total]);
+  const [single, setSingle] = useState<boolean | null>(null);
+  const [arc, setArc] = useState<Win | null>(null);
+  const arcTouched = useRef(false);
+  useEffect(() => {
+    try {
+      const m = sessionStorage.getItem(modeKey(trackId)); if (m) setSingle(m === "single");
+      const a = sessionStorage.getItem(arcKey(trackId)); if (a) { arcTouched.current = true; setArc(JSON.parse(a)); }
+    } catch { /* ignore */ }
+  }, [trackId]);
+  useEffect(() => { if (single === null && rms) setSingle(breakdown != null); }, [single, rms, breakdown]);
+  useEffect(() => {
+    if (arcTouched.current) return;
+    const src = breakdown ?? detectedA;
+    setArc({ start: src.start, end: Math.min(total, src.start + 31) });
+  }, [breakdown, detectedA, total]);
+  const isSingle = single === true && arc != null;
+  const candA: Win = isSingle ? arc! : detectedA;
+  const persistArc = (w: Win) => { arcTouched.current = true; setArc(w); try { sessionStorage.setItem(arcKey(trackId), JSON.stringify(w)); } catch { /* ignore */ } };
+  const setMode = (v: boolean) => { setSingle(v); bTouched.current = false; try { sessionStorage.setItem(modeKey(trackId), v ? "single" : "ab"); } catch { /* ignore */ } };
   const [candB, setCandB] = useState<Win>({ start: 0, end: 0 });
   const bTouched = useRef(false);
   const [active, setActive] = useState<"A" | "B">("A");
-  const [primary, setPrimary] = useState<(Win & { source: "A" | "B" }) | null>(null);
+  const [primary, setPrimary] = useState<PrimaryHook | null>(null);
 
   useEffect(() => { const p = readPrimaryHook(trackId); if (p) { setPrimary(p); if (p.source === "B") { bTouched.current = true; setCandB({ start: p.start, end: p.end }); } } }, [trackId]);
   // Candidate B: strongest chorus-like window in the first half that does not overlap A.
   useEffect(() => {
     if (bTouched.current) return;
+    if (isSingle) { setCandB({ start: candA.start, end: Math.min(total, candA.start + 15) }); return; }
     const len = candA.end - candA.start;
     const fallbackStart = candA.start > total / 2 ? Math.min(25, Math.max(0, total / 4)) : Math.min(total - len, candA.end + 10);
     if (!rms) { setCandB({ start: fallbackStart, end: Math.min(total, fallbackStart + len) }); return; }
@@ -84,7 +133,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
     }
     const st = snapToOnset(rms, bestS, 6, 2, bpm);
     setCandB({ start: st, end: Math.min(total, st + len) });
-  }, [rms, candA.start, candA.end, total, bpm]);
+  }, [rms, candA.start, candA.end, total, bpm, isSingle]);
   useEffect(() => {
     if (!trackId) { setLoading(false); return; }
     let cancelled = false;
@@ -133,7 +182,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const setBStart = (v: number) => { bTouched.current = true; setActive("B"); setCandB(b => ({ start: Math.min(v, b.end - 3), end: b.end })); };
   const setBEnd = (v: number) => { bTouched.current = true; setActive("B"); setCandB(b => ({ start: b.start, end: Math.max(v, b.start + 3) })); };
   const commit = () => {
-    const p = { start, end, source: active };
+    const p: PrimaryHook = { start, end, source: active, mode: isSingle ? "single" : "ab", arc: isSingle ? candA : undefined };
     setPrimary(p);
     try { sessionStorage.setItem(primaryKey(trackId), JSON.stringify(p)); } catch { /* ignore */ }
     window.dispatchEvent(new CustomEvent("unmute:primary-hook", { detail: { trackId, ...p } }));
@@ -145,10 +194,21 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
 
   return <PhaseFrame number="02" name="Hook Analysis">
     <DiagnosticCard label="UNMUTE / HOOK A/B AUDITION" status={`AUDITIONING ${active}`} primaryLabel="Track transport" secondaryLabel="Candidate readout"
-      primary={<><div className="mb-4 flex flex-col gap-2 sm:flex-row">{toggle("A", "AI Detected")}{toggle("B", "Producer Custom")}</div>
+      primary={<><div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          {isSingle ? <StatusPill tone="amber">Single-Hook Structure: Breakdown Vocal Payoff</StatusPill> : <StatusPill>A/B Structure: Detected vs Custom</StatusPill>}
+          <Button size="sm" variant="ghost" onClick={() => setMode(!isSingle)}>{isSingle ? "Switch to A/B mode" : "Single-Hook mode"}</Button>
+        </div>
+        {isSingle && <div className="mb-4 border border-surface-border bg-surface-panel p-4">
+          <p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate A · breakdown arc{breakdown ? ` · band drop found at ${formatTime(breakdown.start)}` : " · no clear band drop found, set it by ear"}</p>
+          <label className="mt-3 block font-mono text-[10px] uppercase text-text-muted-steel">Start · {formatTime(candA.start)}
+            <input type="range" min={0} max={Math.max(1, total - 3)} step={0.5} value={candA.start} onChange={e => { const v = Number(e.target.value); const len = candA.end - candA.start; persistArc({ start: v, end: Math.min(total, v + len) }); bTouched.current = false; setActive("A"); }} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label="Candidate A start" /></label>
+          <label className="mt-3 block font-mono text-[10px] uppercase text-text-muted-steel">End · {formatTime(candA.end)}
+            <input type="range" min={3} max={total} step={0.5} value={candA.end} onChange={e => { persistArc({ start: candA.start, end: Math.max(Number(e.target.value), candA.start + 3) }); setActive("A"); }} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label="Candidate A end" /></label>
+        </div>}
+        <div className="mb-4 flex flex-col gap-2 sm:flex-row">{toggle("A", isSingle ? "Full Musical Arc" : "AI Detected")}{toggle("B", isSingle ? "Punchy 15s Cut" : "Producer Custom")}</div>
         <TrackScrubber key={active} audioUrl={audioUrl} loading={loading} hookStart={start} hookEnd={end} fallbackDuration={total} seedLabel={trackTitle + hook.hookLine} emptyMessage="Audio is unavailable for this recording." />
         <div className="mt-6 border border-surface-border bg-surface-panel p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate B window</p><Button size="sm" variant="ghost" onClick={() => { bTouched.current = true; setCandB(candA); }}>Copy A</Button></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate B window{isSingle ? " · 15 s cut of the arc" : ""}</p><Button size="sm" variant="ghost" onClick={() => { bTouched.current = true; setCandB(isSingle ? { start: candA.start, end: Math.min(total, candA.start + 15) } : candA); }}>{isSingle ? "Reset to first 15 s" : "Copy A"}</Button></div>
           <label className="mt-4 block font-mono text-[10px] uppercase text-text-muted-steel">Start · {formatTime(candB.start)}
             <input type="range" min={0} max={Math.max(1, total - 3)} step={0.5} value={candB.start} onChange={e => setBStart(Number(e.target.value))} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label="Candidate B start" /></label>
           <label className="mt-3 block font-mono text-[10px] uppercase text-text-muted-steel">End · {formatTime(candB.end)}
@@ -159,6 +219,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
           {primary && <StatusPill tone="amber">PRIMARY / {primary.source} · {formatTime(primary.start)}–{formatTime(primary.end)}</StatusPill>}
         </div></>}
       secondary={<><StatusPill tone="cyan">AUDITIONING {active}</StatusPill>
+        {isSingle && <p className="mt-3 border border-accent-amber/40 p-3 text-xs text-text-lcd">{active === "A" ? `Full arrangement pacing: the payoff arrives at ${formatTime(start)} (${Math.round(start / Math.max(1, total) * 100)}% through the track) and runs ${Math.round(length)} s — built for full-track streaming listeners who stay to the climax.` : length <= 15 ? `Short-form check: ${Math.round(length)} s cut fits a 15 s TikTok / Reels clip and opens straight on the vocal drop.` : `Short-form check: ${Math.round(length)} s is over the 15 s clip limit — trim ${Math.round(length - 15)} s.`}</p>}
         <Readout label="Arrival · measured from window" value={formatTime(start)} /><p className="text-xs text-text-muted-steel">{pacing}</p>
         <Readout label="Length" value={`${Math.round(length)} s${lengthBars ? ` · ${lengthBars}` : ""}`} />
         <Readout label="Tempo alignment · measured" value={tempoAlign} />
