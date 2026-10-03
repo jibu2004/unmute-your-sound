@@ -209,10 +209,10 @@ function Insights() {
                 durationSeconds={data.durationSeconds}
               />
             )}
-            {active.key === "audience" && <AudiencePhase result={result} />}
-            {active.key === "platforms" && <PlatformsPhase result={result} />}
-            {active.key === "improvements" && <ImprovementsPhase result={result} />}
-            {active.key === "consistency" && <ConsistencyPhase result={result} />}
+            {active.key === "audience" && <AudiencePhase result={result} trackId={data.trackId} />}
+            {active.key === "platforms" && <PlatformsPhase result={result} trackId={data.trackId} />}
+            {active.key === "improvements" && <ImprovementsPhase result={result} trackId={data.trackId} />}
+            {active.key === "consistency" && <ConsistencyPhase result={result} trackId={data.trackId} />}
 
             <div className="mt-10 flex items-center justify-between">
               {prev ? (
