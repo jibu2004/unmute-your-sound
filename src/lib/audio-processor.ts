@@ -243,7 +243,7 @@ export function detectTempo(mono: Float32Array, fs: number): { bpm: number; conf
   for (let bpm = 60; bpm <= 180; bpm += 0.5) scores.push({ bpm, s: comb(bpm) });
   const mean = scores.reduce((a, b) => a + b.s, 0) / scores.length;
   // Octave resolution: prefer the faster octave when it scores nearly as well (avoids half-time).
-  const prior = (b: number) => Math.exp(-0.5 * Math.pow(Math.log2(b / 115) / 1.0, 2));
+  const prior = (b: number) => Math.exp(-0.5 * Math.pow(Math.log2(b / 110) / 1.6, 2));
   scores.sort((a, b) => b.s * prior(b.bpm) - a.s * prior(a.bpm));
   let pick = scores[0];
   const dbl = scores.find(s => Math.abs(s.bpm - pick.bpm * 2) <= 1);
