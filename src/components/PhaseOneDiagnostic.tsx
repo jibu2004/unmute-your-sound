@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 import type { AudioMetrics } from "@/lib/analysis.server";
 import type { FullAnalysis } from "@/lib/analysis-types";
@@ -34,6 +34,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
 
   const measured = audio?.source === "browser-dsp";
   const [audioEl, setAudioEl] = useState<HTMLAudioElement | null>(null);
+  const attachPlayer = useCallback((el: HTMLAudioElement | null) => { player.current = el; setAudioEl(el); }, []);
   const sections = useMemo(() => {
     const raw = (audio?.sections ?? [])
       .filter((s) => Number.isFinite(s.startSec) && Number.isFinite(s.endSec) && s.endSec > s.startSec)
@@ -206,7 +207,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
           <span className="font-mono text-xs tabular-nums text-text-muted-steel">{formatTime(time)} / {formatTime(duration || timelineEnd)}</span>
         </div>
         <div className="rounded-md border border-surface-border bg-surface-panel p-4 md:p-6">
-          {url && <audio ref={(el) => { player.current = el; setAudioEl(el); }} src={url} crossOrigin="anonymous" preload="metadata" playsInline onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onError={() => setAudioError("Audio couldn't be loaded. Try reloading this report.")} />}
+          {url && <audio ref={attachPlayer} src={url} crossOrigin="anonymous" preload="metadata" playsInline onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onError={() => setAudioError("Audio couldn't be loaded. Try reloading this report.")} />}
           <div className="mb-4 flex items-center gap-3">
             <Button type="button" size="icon" title={playing ? "Pause" : "Play"} aria-label={playing ? "Pause" : "Play"} disabled={!url} onClick={() => { if (playing) player.current?.pause(); else void play(); }} className="h-10 w-10 shrink-0 bg-accent-cyan text-surface-base hover:bg-accent-cyan/80 disabled:opacity-40">{playing ? <Pause /> : <Play />}</Button>
             <Button type="button" size="icon" variant="ghost" title={muted ? "Unmute" : "Mute"} aria-label={muted ? "Unmute" : "Mute"} disabled={!url} onClick={() => { setMuted((value) => { if (player.current) player.current.muted = !value; return !value; }); }} className="h-10 w-10 shrink-0 text-text-muted-steel hover:bg-surface-border hover:text-text-lcd">{muted ? <VolumeX /> : <Volume2 />}</Button>
