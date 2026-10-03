@@ -136,6 +136,7 @@ export type Database = {
           lyrics: string | null
           mime_type: string | null
           original_filename: string | null
+          producer_edits: Json
           reference_tracks: string | null
           release_goal: string | null
           status: string
@@ -157,6 +158,7 @@ export type Database = {
           lyrics?: string | null
           mime_type?: string | null
           original_filename?: string | null
+          producer_edits?: Json
           reference_tracks?: string | null
           release_goal?: string | null
           status?: string
@@ -178,6 +180,7 @@ export type Database = {
           lyrics?: string | null
           mime_type?: string | null
           original_filename?: string | null
+          producer_edits?: Json
           reference_tracks?: string | null
           release_goal?: string | null
           status?: string
