@@ -386,7 +386,8 @@ function HookAnchor({ trackId, kind }: { trackId?: string | null; kind: AnchorKi
   };
   return <div className="mb-4 border border-accent-amber/40 bg-surface-panel p-4">
     <StatusPill tone="amber">ANCHORED / {archOf(kindA).label.toUpperCase()} · {t}–{te}</StatusPill>
-    <p className="mt-3 text-sm leading-relaxed text-text-lcd">{text[kind]}</p>
+    {inSec && <p className="mt-2 font-mono text-[10px] uppercase text-text-muted-steel">Lands in your tagged section: {inSec.label}{prevSec ? ` · after ${prevSec.label}` : ""}</p>}
+    <p className="mt-3 text-sm leading-relaxed text-text-lcd">{text[kind]}{inSec && kind === "audience" && prevSec ? ` Make the ${prevSec.label} set up the ${inSec.label} payoff.` : ""}</p>
     <p className="mt-2 text-[11px] text-text-muted-steel">Guidance follows the hook you confirmed in Phase 2; it is advice, not measured listener data.</p>
   </div>;
 }
