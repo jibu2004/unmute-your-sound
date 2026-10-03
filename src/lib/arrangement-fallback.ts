@@ -32,3 +32,30 @@ export function ensureArrangement(sections: Section[], duration: number, hookSta
   const starts = raw.filter(([, s], i, a) => s < duration - 2 && (i === 0 || s - a[i - 1][1] >= bar * 2));
   return starts.map(([label, startSec], i) => ({ label, startSec: Math.max(0, startSec), endSec: starts[i + 1]?.[1] ?? duration, note: NOTE, bands: null }));
 }
+
+/**
+ * Refine boundaries: within ±2 bars of each boundary, pick the bar-grid position with the largest
+ * envelope change (flux proxy for fills/downbeats), so cuts land on bar lines at real energy shifts.
+ */
+export function refineBoundaries(sections: Section[], envelope: number[], duration: number, bpm?: number | null): Section[] {
+  if (sections.length < 2 || duration <= 0) return sections;
+  const bar = bpm && bpm >= 40 && bpm <= 250 ? (4 * 60) / bpm : 2;
+  const n = envelope.length;
+  const at = (t: number) => (n ? envelope[Math.max(0, Math.min(n - 1, Math.floor((t / duration) * n)))] : 0);
+  const flux = (t: number) => {
+    const w = Math.max(bar, duration / Math.max(1, n));
+    let before = 0, after = 0;
+    for (let k = 1; k <= 4; k++) { before += at(t - (w * k) / 4); after += at(t + (w * (k - 1)) / 4); }
+    return Math.abs(after - before);
+  };
+  const starts = sections.map(s => s.startSec);
+  for (let i = 1; i < starts.length; i++) {
+    const base = Math.round(starts[i] / bar) * bar;
+    let best = base, score = -1;
+    if (n) for (let k = -2; k <= 2; k++) { const t = base + k * bar; if (t <= starts[i - 1] + bar || t >= duration - bar) continue; const f = flux(t); if (f > score) { score = f; best = t; } }
+    starts[i] = Math.max(starts[i - 1] + bar, best);
+  }
+  return sections.map((s, i) => ({ ...s, startSec: starts[i], endSec: starts[i + 1] ?? s.endSec }));
+}
+
+export function barLength(bpm?: number | null) { return bpm && bpm >= 40 && bpm <= 250 ? (4 * 60) / bpm : 2; }
