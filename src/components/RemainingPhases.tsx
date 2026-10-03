@@ -38,20 +38,53 @@ export function readPrimaryHook(trackId: string | null): (Win & { source: "A" | 
   try { const v = sessionStorage.getItem(primaryKey(trackId)); return v ? JSON.parse(v) : null; } catch { return null; }
 }
 
-export function HookPhase({ result, trackId, trackTitle, durationSeconds, measured = false }: { result: FullAnalysis; trackId: string | null; trackTitle: string; durationSeconds: number | null; measured?: boolean }) {
+type Env = { env: Float32Array; rate: number; mean: number };
+const envMean = (r: Env, a: number, b: number) => { const i = Math.max(0, Math.floor(a * r.rate)), j = Math.min(r.env.length, Math.ceil(b * r.rate)); if (j <= i) return 0; let s = 0; for (let k = i; k < j; k++) s += r.env[k]; return s / (j - i); };
+/** Strongest energy rise (phrase-boundary onset) in [t-back, t+fwd], snapped to the bar grid when tempo is known. */
+function snapToOnset(r: Env, t: number, back: number, fwd: number, bpm: number | null) {
+  const rise = (x: number) => (envMean(r, x, x + 1) - envMean(r, x - 1.5, x)) / (r.mean || 1);
+  let best = t, bestV = rise(t) * 1.15;
+  for (let x = Math.max(1.5, t - back); x <= t + fwd; x += 0.1) { const v = rise(x); if (v > bestV) { bestV = v; best = x; } }
+  if (bpm && bpm > 0) { const bar = 240 / bpm; const fine = 60 / bpm; let s = best; for (let x = best - fine; x <= best + fine; x += 0.05) if (rise(x) > rise(s)) s = x; best = s; void bar; }
+  return Math.round(best * 10) / 10;
+}
+
+export function HookPhase({ result, trackId, trackTitle, durationSeconds, measured = false, bpm = null }: { result: FullAnalysis; trackId: string | null; trackTitle: string; durationSeconds: number | null; measured?: boolean; bpm?: number | null }) {
   const { hook } = result;
   const telemetry = result.telemetry;
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(trackId));
   const [expanded, setExpanded] = useState(false);
   const total = durationSeconds || Math.max(hook.endSec + 20, 120);
-  const candA: Win = { start: hook.startSec, end: hook.endSec };
-  const [candB, setCandB] = useState<Win>(candA);
+  const [rms, setRms] = useState<Env | null>(null);
+  const rawLen = Math.max(3, hook.endSec - hook.startSec);
+  // Candidate A starts on the phrase-boundary onset, not mid-phrase.
+  const candA: Win = useMemo(() => {
+    if (!rms) return { start: hook.startSec, end: hook.endSec };
+    const st = snapToOnset(rms, hook.startSec, 35, 2, bpm);
+    return { start: st, end: Math.min(total, st + rawLen) };
+  }, [rms, hook.startSec, hook.endSec, bpm, total, rawLen]);
+  const [candB, setCandB] = useState<Win>({ start: 0, end: 0 });
+  const bTouched = useRef(false);
   const [active, setActive] = useState<"A" | "B">("A");
   const [primary, setPrimary] = useState<(Win & { source: "A" | "B" }) | null>(null);
-  const [rms, setRms] = useState<{ env: Float32Array; rate: number; mean: number } | null>(null);
 
-  useEffect(() => { const p = readPrimaryHook(trackId); if (p) { setPrimary(p); if (p.source === "B") setCandB({ start: p.start, end: p.end }); } }, [trackId]);
+  useEffect(() => { const p = readPrimaryHook(trackId); if (p) { setPrimary(p); if (p.source === "B") { bTouched.current = true; setCandB({ start: p.start, end: p.end }); } } }, [trackId]);
+  // Candidate B: strongest chorus-like window in the first half that does not overlap A.
+  useEffect(() => {
+    if (bTouched.current) return;
+    const len = candA.end - candA.start;
+    const fallbackStart = candA.start > total / 2 ? Math.min(25, Math.max(0, total / 4)) : Math.min(total - len, candA.end + 10);
+    if (!rms) { setCandB({ start: fallbackStart, end: Math.min(total, fallbackStart + len) }); return; }
+    let bestS = fallbackStart, bestV = -Infinity;
+    for (let x = 8; x + len <= Math.max(total / 2, 8 + len); x += 0.5) {
+      if (x < candA.end && x + len > candA.start) continue;
+      const v = envMean(rms, x, x + len) / (rms.mean || 1) + 0.5 * (envMean(rms, x, x + 2) - envMean(rms, x - 4, x)) / (rms.mean || 1);
+      if (v > bestV) { bestV = v; bestS = x; }
+    }
+    const st = snapToOnset(rms, bestS, 6, 2, bpm);
+    setCandB({ start: st, end: Math.min(total, st + len) });
+  }, [rms, candA.start, candA.end, total, bpm]);
   useEffect(() => {
     if (!trackId) { setLoading(false); return; }
     let cancelled = false;
@@ -92,8 +125,13 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const energy = energyOf(win);
   const energyText = energy == null ? "--" : `${energy >= 0 ? "+" : ""}${energy.toFixed(1)} dB`;
   const isPrimary = primary != null && Math.abs(primary.start - start) < 0.3 && Math.abs(primary.end - end) < 0.3;
-  const setBStart = (v: number) => { setActive("B"); setCandB(b => ({ start: Math.min(v, b.end - 3), end: b.end })); };
-  const setBEnd = (v: number) => { setActive("B"); setCandB(b => ({ start: b.start, end: Math.max(v, b.start + 3) })); };
+  const lift = rms ? 20 * Math.log10((envMean(rms, start, Math.min(end, start + 4)) || 1e-9) / (envMean(rms, Math.max(0, start - 6), start) || 1e-9)) : null;
+  const liftText = lift == null || !isFinite(lift) ? "--" : `${lift >= 0 ? "+" : ""}${lift.toFixed(1)} dB`;
+  const beat = bpm ? 60 / bpm : null;
+  const tempoAlign = beat ? (() => { const off = (start % (beat * 4)) / beat; const d = Math.min(off, 4 - off); return d < 0.25 ? "On the bar downbeat" : `${d.toFixed(1)} beats off the bar`; })() : "-- (tempo not measured)";
+  const lengthBars = beat ? `${(length / (beat * 4)).toFixed(1)} bars` : null;
+  const setBStart = (v: number) => { bTouched.current = true; setActive("B"); setCandB(b => ({ start: Math.min(v, b.end - 3), end: b.end })); };
+  const setBEnd = (v: number) => { bTouched.current = true; setActive("B"); setCandB(b => ({ start: b.start, end: Math.max(v, b.start + 3) })); };
   const commit = () => {
     const p = { start, end, source: active };
     setPrimary(p);
@@ -110,7 +148,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
       primary={<><div className="mb-4 flex flex-col gap-2 sm:flex-row">{toggle("A", "AI Detected")}{toggle("B", "Producer Custom")}</div>
         <TrackScrubber key={active} audioUrl={audioUrl} loading={loading} hookStart={start} hookEnd={end} fallbackDuration={total} seedLabel={trackTitle + hook.hookLine} emptyMessage="Audio is unavailable for this recording." />
         <div className="mt-6 border border-surface-border bg-surface-panel p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate B window</p><Button size="sm" variant="ghost" onClick={() => setCandB(candA)}>Copy A</Button></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate B window</p><Button size="sm" variant="ghost" onClick={() => { bTouched.current = true; setCandB(candA); }}>Copy A</Button></div>
           <label className="mt-4 block font-mono text-[10px] uppercase text-text-muted-steel">Start · {formatTime(candB.start)}
             <input type="range" min={0} max={Math.max(1, total - 3)} step={0.5} value={candB.start} onChange={e => setBStart(Number(e.target.value))} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label="Candidate B start" /></label>
           <label className="mt-3 block font-mono text-[10px] uppercase text-text-muted-steel">End · {formatTime(candB.end)}
@@ -122,7 +160,9 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
         </div></>}
       secondary={<><StatusPill tone="cyan">AUDITIONING {active}</StatusPill>
         <Readout label="Arrival · measured from window" value={formatTime(start)} /><p className="text-xs text-text-muted-steel">{pacing}</p>
-        <Readout label="Length" value={`${Math.round(length)} s`} />
+        <Readout label="Length" value={`${Math.round(length)} s${lengthBars ? ` · ${lengthBars}` : ""}`} />
+        <Readout label="Tempo alignment · measured" value={tempoAlign} />
+        <Readout label="Entry lift vs previous 6 s · measured" value={liftText} />
         <Readout label="TikTok / Reels 15 s" value={fit15} />
         <Readout label="TikTok / Reels 30 s" value={fit30} />
         <Readout label="Energy vs track average · measured" value={energyText} />
