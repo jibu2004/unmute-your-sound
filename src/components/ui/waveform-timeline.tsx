@@ -36,18 +36,22 @@ export function WaveformTimeline({ waveform, sections, time, timelineEnd, active
           <span key={part} className="absolute bottom-1 -translate-x-1/2 first:translate-x-0 last:-translate-x-full" style={{ left: `${part * 100}%` }}>{formatTime(part * timelineEnd)}</span>
         ))}
       </div>
-      <div className="relative mt-3 h-24 overflow-hidden border border-surface-border bg-surface-base md:h-28">
-        {waveform.length > 0 && <svg className="pointer-events-none absolute inset-0 h-full w-full text-text-muted-steel/35" viewBox="0 0 900 100" preserveAspectRatio="none" aria-label="Waveform sampled from the uploaded audio" role="img">
+      <div className="relative mt-3 h-32 overflow-hidden border border-surface-border bg-surface-base md:h-36">
+        {waveform.length > 0 && <svg className="pointer-events-none absolute inset-x-0 bottom-0 top-7 h-[calc(100%-1.75rem)] w-full text-text-muted-steel/35" viewBox="0 0 900 100" preserveAspectRatio="none" aria-label="Waveform sampled from the uploaded audio" role="img">
           {waveform.map((peak, i) => <rect key={i} x={i * 5 + 1} y={50 - Math.max(2, peak * 42)} width="2.5" height={Math.max(4, peak * 84)} fill={i / waveform.length <= time / timelineEnd ? "var(--studio-cyan)" : "currentColor"} />)}
         </svg>}
-        {sections.map((s, i) => (
+        {sections.map((s, i) => {
+          const chorus = /chorus|hook/i.test(s.label);
+          return (
           <Button key={`${s.startSec}-${i}`} type="button" variant="ghost" title={`${s.label} · ${formatTime(s.startSec)}–${formatTime(s.endSec)}`} aria-label={`Play ${s.label} from ${formatTime(s.startSec)} to ${formatTime(s.endSec)}`} aria-pressed={activeIndex === i} onMouseEnter={() => onHoverSection(i)} onMouseLeave={() => onHoverSection(null)} onFocus={() => onHoverSection(i)} onBlur={() => onHoverSection(null)} onClick={() => onSelectSection(i)}
-            className={`absolute top-0 h-full min-w-0 rounded-none border-l border-accent-amber/60 p-0 hover:bg-accent-cyan/10 focus-visible:z-10 focus-visible:ring-accent-cyan ${activeIndex === i ? "bg-accent-cyan/10" : "bg-transparent"}`}
+            className={`absolute top-0 h-full min-w-0 rounded-none p-0 hover:bg-accent-cyan/10 focus-visible:z-10 focus-visible:ring-accent-cyan ${activeIndex === i ? "bg-accent-cyan/10" : chorus ? "bg-accent-amber/[0.07]" : "bg-transparent"}`}
             style={{ left: `${Math.max(0, Math.min(100, s.startSec / timelineEnd * 100))}%`, width: `${Math.max(0, Math.min(timelineEnd, s.endSec) - Math.max(0, s.startSec)) / timelineEnd * 100}%` }}>
-            <span className={`pointer-events-none absolute left-1 top-1 max-w-[calc(100%-0.5rem)] truncate border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide ${/chorus/i.test(s.label) ? "border-accent-amber/70 bg-surface-base/85 text-accent-amber" : "border-surface-border bg-surface-base/85 text-text-lcd"}`} aria-hidden="true">{s.label}</span>
+            {i > 0 && <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-0 w-px ${chorus || /chorus|hook/i.test(sections[i - 1]?.label ?? "") ? "bg-accent-amber" : "bg-text-lcd/70"}`} />}
+            <span className={`pointer-events-none absolute left-1 top-1 flex max-w-[calc(100%-0.5rem)] items-center gap-1 truncate rounded-sm border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide ${chorus ? "border-accent-amber bg-accent-amber/15 text-accent-amber" : "border-text-muted-steel/50 bg-surface-panel text-text-muted-steel"}`} aria-hidden="true">{s.label}<span className="opacity-70">{formatTime(s.startSec)}</span></span>
             <span className="sr-only">{s.label} · {formatTime(s.startSec)}–{formatTime(s.endSec)}</span>
           </Button>
-        ))}
+          );
+        })}
         <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-accent-cyan" style={{ left: `${Math.min(100, time / timelineEnd * 100)}%` }} />
         {sections.length === 0 && <div className="flex h-full items-center px-4 text-xs text-text-muted-steel">{emptyMessage}</div>}
       </div>
