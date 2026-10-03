@@ -32,8 +32,16 @@ function SignalBar({ value, amber = false }: { value: number; amber?: boolean })
 }
 
 type Win = { start: number; end: number };
+export type Archetype = "drop" | "climax" | "chorus" | "breakdown";
+export const ARCHETYPES: { id: Archetype; icon: string; label: string; hint: string; aLabel: string; bLabel: string }[] = [
+  { id: "drop", icon: "⚡", label: "The Drop / Riser Hook", hint: "Pre-drop riser & release — Techno, House, EDM", aLabel: "Build + Drop", bLabel: "15s Pre-Drop Riser" },
+  { id: "climax", icon: "🎸", label: "The Instrumental Climax", hint: "Peak melodic lead / solo moment", aLabel: "Full Solo Arc", bLabel: "15s Solo Peak" },
+  { id: "chorus", icon: "🎤", label: "Vocal / Melodic Chorus", hint: "Harmonic recurrence & lyrical catchiness", aLabel: "Full Chorus Phrase", bLabel: "15s Hook Line" },
+  { id: "breakdown", icon: "⭕", label: "Breakdown / Strip-Back", hint: "Band drops out, solo vocal / texture remains", aLabel: "Full Breakdown Arc", bLabel: "15s Drop-In Cut" },
+];
+const archOf = (id?: Archetype) => ARCHETYPES.find(a => a.id === id) ?? ARCHETYPES[2];
 const primaryKey = (id: string | null) => `unmute:primary-hook:${id ?? "local"}`;
-export type PrimaryHook = Win & { source: "A" | "B"; mode?: "single" | "ab"; arc?: Win };
+export type PrimaryHook = Win & { source: "A" | "B"; archetype?: Archetype; mode?: "single" | "ab"; arc?: Win };
 export function readPrimaryHook(trackId: string | null): PrimaryHook | null {
   if (typeof window === "undefined") return null;
   try { const v = sessionStorage.getItem(primaryKey(trackId)); return v ? JSON.parse(v) : null; } catch { return null; }
@@ -50,18 +58,73 @@ export function usePrimaryHook(trackId: string | null) {
   }, [trackId]);
   return p;
 }
-const modeKey = (id: string | null) => `unmute:hook-mode:${id ?? "local"}`;
-const arcKey = (id: string | null) => `unmute:hook-arc:${id ?? "local"}`;
+const archKey = (id: string | null) => `unmute:hook-archetype:${id ?? "local"}`;
+const arcKey = (id: string | null, a: Archetype) => `unmute:hook-arc:${id ?? "local"}:${a}`;
 
-type Env = { env: Float32Array; rate: number; mean: number };
-const envMean = (r: Env, a: number, b: number) => { const i = Math.max(0, Math.floor(a * r.rate)), j = Math.min(r.env.length, Math.ceil(b * r.rate)); if (j <= i) return 0; let s = 0; for (let k = i; k < j; k++) s += r.env[k]; return s / (j - i); };
-/** Strongest energy rise (phrase-boundary onset) in [t-back, t+fwd], snapped to the bar grid when tempo is known. */
-function snapToOnset(r: Env, t: number, back: number, fwd: number, bpm: number | null) {
+/** 10 Hz envelopes: rms = loudness, bright = share of upper-mid/treble content (first-difference energy / signal energy). */
+type Env = { env: Float32Array; bright: Float32Array; rate: number; mean: number; brightMean: number };
+const meanOf = (arr: Float32Array, rate: number, a: number, b: number) => { const i = Math.max(0, Math.floor(a * rate)), j = Math.min(arr.length, Math.ceil(b * rate)); if (j <= i) return 0; let s = 0; for (let k = i; k < j; k++) s += arr[k]; return s / (j - i); };
+const envMean = (r: Env, a: number, b: number) => meanOf(r.env, r.rate, a, b);
+const db = (a: number, b: number) => 20 * Math.log10((a || 1e-9) / (b || 1e-9));
+/** Strongest energy rise (phrase-boundary onset) in [t-back, t+fwd]. */
+function snapToOnset(r: Env, t: number, back: number, fwd: number) {
   const rise = (x: number) => (envMean(r, x, x + 1) - envMean(r, x - 1.5, x)) / (r.mean || 1);
   let best = t, bestV = rise(t) * 1.15;
   for (let x = Math.max(1.5, t - back); x <= t + fwd; x += 0.1) { const v = rise(x); if (v > bestV) { bestV = v; best = x; } }
-  if (bpm && bpm > 0) { const bar = 240 / bpm; const fine = 60 / bpm; let s = best; for (let x = best - fine; x <= best + fine; x += 0.05) if (rise(x) > rise(s)) s = x; best = s; void bar; }
   return Math.round(best * 10) / 10;
+}
+const r1 = (x: number) => Math.round(x * 10) / 10;
+
+type Detection = { a: Win; b: Win; found: boolean; note: string };
+/** Lightweight heuristics over the loudness / brightness envelopes. No neural models. */
+function detect(kind: Archetype, r: Env | null, total: number, chorus: Win): Detection {
+  const fit = (s: number, len: number): Win => { const st = Math.max(0, Math.min(s, total - Math.min(len, total))); return { start: r1(st), end: r1(Math.min(total, st + len)) }; };
+  const chorusDet = (): Detection => ({ a: chorus, b: fit(chorus.start, Math.min(15, chorus.end - chorus.start)), found: true, note: "harmonic recurrence window" });
+  if (!r || kind === "chorus") return kind === "chorus" || !r ? { ...chorusDet(), found: kind === "chorus", note: r ? "harmonic recurrence window" : "waiting for audio" } : chorusDet();
+  if (kind === "drop") {
+    // Drop point x: the loudest jump after a steady build. score = jump into x + ramp over the previous 16 s.
+    let best = -1, bestV = 4;
+    for (let x = 18; x + 12 <= total; x += 0.25) {
+      const pre = envMean(r, x - 2, x), post = envMean(r, x, x + 4);
+      const jump = db(post, pre), ramp = db(pre, envMean(r, x - 16, x - 12));
+      if (post < r.mean) continue;
+      const v = jump + 0.5 * Math.max(0, ramp);
+      if (v > bestV) { bestV = v; best = x; }
+    }
+    if (best < 0) return { ...chorusDet(), found: false, note: "no clear build-and-drop found" };
+    const x = snapToOnset(r, best, 1, 1);
+    return { a: { start: r1(Math.max(0, x - 16)), end: r1(Math.min(total, x + 12)) }, b: fit(x - 13, 15), found: true, note: `drop lands at ${formatTime(x)}` };
+  }
+  if (kind === "breakdown") {
+    let best = -1, bestDrop = 4;
+    for (let x = 12; x + 15 <= total - 8; x += 0.5) {
+      const before = envMean(r, x - 12, x), after = envMean(r, x, x + 15);
+      if (before < r.mean || after < r.mean * 0.3) continue;
+      const d = db(before, after);
+      if (d > bestDrop) { bestDrop = d; best = x; }
+    }
+    if (best < 0) return { ...chorusDet(), found: false, note: "no clear band drop found" };
+    const x = snapToOnset(r, best, 2, 1);
+    return { a: fit(x, 31), b: fit(x, 15), found: true, note: `band drops out at ${formatTime(x)}` };
+  }
+  // climax: sustained 20 s window with the highest loudness x brightness, then the best 15 s inside it.
+  const score = (s: number, len: number) => (envMean(r, s, s + len) / (r.mean || 1)) * (meanOf(r.bright, r.rate, s, s + len) / (r.brightMean || 1));
+  let best = -1, bestV = 1.05;
+  for (let s = 10; s + 20 <= total - 5; s += 0.5) { const v = score(s, 20); if (v > bestV) { bestV = v; best = s; } }
+  if (best < 0) return { ...chorusDet(), found: false, note: "no standout upper-mid peak found" };
+  const st = snapToOnset(r, best, 4, 2);
+  const a = fit(st, 28);
+  let bs = a.start, bv = -1;
+  for (let s = a.start; s + 15 <= a.end; s += 0.5) { const v = score(s, 15); if (v > bv) { bv = v; bs = s; } }
+  return { a, b: fit(bs, 15), found: true, note: `upper-mid peak at ${formatTime(st)}` };
+}
+/** Pick the archetype whose signature is strongest when the producer hasn't chosen one. */
+function autoArchetype(r: Env, total: number, chorus: Win): Archetype {
+  const d = detect("drop", r, total, chorus), b = detect("breakdown", r, total, chorus), c = detect("climax", r, total, chorus);
+  if (d.found) { const x = d.a.start + 16; if (db(envMean(r, x, x + 4), envMean(r, x - 2, x)) > 8) return "drop"; }
+  if (b.found && b.a.start > total * 0.4) return "breakdown";
+  if (c.found && meanOf(r.bright, r.rate, c.a.start, c.a.end) > r.brightMean * 1.25) return "climax";
+  return "chorus";
 }
 
 export function HookPhase({ result, trackId, trackTitle, durationSeconds, measured = false, bpm = null }: { result: FullAnalysis; trackId: string | null; trackTitle: string; durationSeconds: number | null; measured?: boolean; bpm?: number | null }) {
@@ -72,69 +135,36 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const [expanded, setExpanded] = useState(false);
   const total = durationSeconds || Math.max(hook.endSec + 20, 120);
   const [rms, setRms] = useState<Env | null>(null);
-  const rawLen = Math.max(3, hook.endSec - hook.startSec);
-  // Candidate A starts on the phrase-boundary onset, not mid-phrase.
-  const detectedA: Win = useMemo(() => {
+  const chorus: Win = useMemo(() => {
+    const len = Math.max(3, hook.endSec - hook.startSec);
     if (!rms) return { start: hook.startSec, end: hook.endSec };
-    const st = snapToOnset(rms, hook.startSec, 35, 2, bpm);
-    return { start: st, end: Math.min(total, st + rawLen) };
-  }, [rms, hook.startSec, hook.endSec, bpm, total, rawLen]);
-  // Breakdown detection: in the back half, the strongest point where the band drops out (energy falls) and stays low-ish for 15 s.
-  const breakdown: Win | null = useMemo(() => {
-    if (!rms) return null;
-    let best = -1, bestDrop = 3;
-    // Skip the ending fade: the full 31 s arc plus a 10 s tail must fit, and the drop must follow a loud passage and keep a real vocal level.
-    for (let x = Math.max(12, total * 0.5); x + 41 <= total; x += 0.5) {
-      const before = envMean(rms, x - 12, x), after = envMean(rms, x, x + 15);
-      if (before <= 0 || after <= 0 || before < rms.mean || after < rms.mean * 0.35) continue;
-      const drop = 20 * Math.log10(before / after);
-      if (drop > bestDrop) { bestDrop = drop; best = x; }
-    }
-    if (best < 0) return null;
-    const st = Math.round(best * 2) / 2;
-    return { start: st, end: Math.min(total, st + 31) };
-  }, [rms, total]);
-  const [single, setSingle] = useState<boolean | null>(null);
-  const [arc, setArc] = useState<Win | null>(null);
-  const arcTouched = useRef(false);
-  useEffect(() => {
-    try {
-      const m = sessionStorage.getItem(modeKey(trackId)); if (m) setSingle(m === "single");
-      const a = sessionStorage.getItem(arcKey(trackId)); if (a) { arcTouched.current = true; setArc(JSON.parse(a)); }
-    } catch { /* ignore */ }
-  }, [trackId]);
-  useEffect(() => { if (single === null && rms) setSingle(breakdown != null); }, [single, rms, breakdown]);
-  useEffect(() => {
-    if (arcTouched.current) return;
-    const src = breakdown ?? detectedA;
-    setArc({ start: src.start, end: Math.min(total, src.start + 31) });
-  }, [breakdown, detectedA, total]);
-  const isSingle = single === true && arc != null;
-  const candA: Win = isSingle ? arc! : detectedA;
-  const persistArc = (w: Win) => { arcTouched.current = true; setArc(w); try { sessionStorage.setItem(arcKey(trackId), JSON.stringify(w)); } catch { /* ignore */ } };
-  const setMode = (v: boolean) => { setSingle(v); bTouched.current = false; try { sessionStorage.setItem(modeKey(trackId), v ? "single" : "ab"); } catch { /* ignore */ } };
+    const st = snapToOnset(rms, hook.startSec, 35, 2);
+    return { start: st, end: Math.min(total, st + len) };
+  }, [rms, hook.startSec, hook.endSec, total]);
+
+  const [archetype, setArchetype] = useState<Archetype | null>(null);
+  const [arcOverride, setArcOverride] = useState<Win | null>(null);
   const [candB, setCandB] = useState<Win>({ start: 0, end: 0 });
   const bTouched = useRef(false);
   const [active, setActive] = useState<"A" | "B">("A");
   const [primary, setPrimary] = useState<PrimaryHook | null>(null);
 
-  useEffect(() => { const p = readPrimaryHook(trackId); if (p) { setPrimary(p); if (p.source === "B") { bTouched.current = true; setCandB({ start: p.start, end: p.end }); } } }, [trackId]);
-  // Candidate B: strongest chorus-like window in the first half that does not overlap A.
   useEffect(() => {
-    if (bTouched.current) return;
-    if (isSingle) { setCandB({ start: candA.start, end: Math.min(total, candA.start + 15) }); return; }
-    const len = candA.end - candA.start;
-    const fallbackStart = candA.start > total / 2 ? Math.min(25, Math.max(0, total / 4)) : Math.min(total - len, candA.end + 10);
-    if (!rms) { setCandB({ start: fallbackStart, end: Math.min(total, fallbackStart + len) }); return; }
-    let bestS = fallbackStart, bestV = -Infinity;
-    for (let x = 8; x + len <= Math.max(total / 2, 8 + len); x += 0.5) {
-      if (x < candA.end && x + len > candA.start) continue;
-      const v = envMean(rms, x, x + len) / (rms.mean || 1) + 0.5 * (envMean(rms, x, x + 2) - envMean(rms, x - 4, x)) / (rms.mean || 1);
-      if (v > bestV) { bestV = v; bestS = x; }
-    }
-    const st = snapToOnset(rms, bestS, 6, 2, bpm);
-    setCandB({ start: st, end: Math.min(total, st + len) });
-  }, [rms, candA.start, candA.end, total, bpm, isSingle]);
+    try { const a = sessionStorage.getItem(archKey(trackId)) as Archetype | null; if (a && ARCHETYPES.some(x => x.id === a)) setArchetype(a); } catch { /* ignore */ }
+    const p = readPrimaryHook(trackId);
+    if (p) { setPrimary(p); if (p.archetype) setArchetype(p.archetype); if (p.source === "B") { bTouched.current = true; setCandB({ start: p.start, end: p.end }); } }
+  }, [trackId]);
+  useEffect(() => { if (archetype === null && rms) setArchetype(autoArchetype(rms, total, chorus)); }, [archetype, rms, total, chorus]);
+  const kind: Archetype = archetype ?? "chorus";
+  const meta = archOf(kind);
+  const det = useMemo(() => detect(kind, rms, total, chorus), [kind, rms, total, chorus]);
+  useEffect(() => { try { const v = sessionStorage.getItem(arcKey(trackId, kind)); setArcOverride(v ? JSON.parse(v) : null); } catch { setArcOverride(null); } }, [trackId, kind]);
+  const candA: Win = arcOverride ?? det.a;
+  useEffect(() => { if (!bTouched.current) setCandB(arcOverride ? { start: candA.start, end: Math.min(candA.end, candA.start + 15) } : det.b); }, [det, arcOverride, candA.start, candA.end]);
+
+  const chooseArchetype = (a: Archetype) => { setArchetype(a); bTouched.current = false; setActive("A"); try { sessionStorage.setItem(archKey(trackId), a); } catch { /* ignore */ } };
+  const persistArc = (w: Win | null) => { setArcOverride(w); bTouched.current = false; try { if (w) sessionStorage.setItem(arcKey(trackId, kind), JSON.stringify(w)); else sessionStorage.removeItem(arcKey(trackId, kind)); } catch { /* ignore */ } };
+
   useEffect(() => {
     if (!trackId) { setLoading(false); return; }
     let cancelled = false;
@@ -142,7 +172,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
     getTrackAudioUrl({ data: { trackId } }).then(s => { if (!cancelled) setAudioUrl(s.url); }).catch(() => {}).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [trackId]);
-  // Measured energy: decode the recording once and build a 10 Hz RMS envelope.
+  // Decode once; build 10 Hz loudness and brightness envelopes.
   useEffect(() => {
     if (!audioUrl) return;
     let cancelled = false;
@@ -152,10 +182,15 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
         const ctx = new OfflineAudioContext(1, 1, 44100);
         const audio = await ctx.decodeAudioData(buf);
         const ch = audio.getChannelData(0); const hop = Math.floor(audio.sampleRate / 10);
-        const env = new Float32Array(Math.floor(ch.length / hop)); let sum = 0;
-        for (let i = 0; i < env.length; i++) { let s = 0; for (let j = i * hop; j < (i + 1) * hop; j++) s += ch[j] * ch[j]; env[i] = Math.sqrt(s / hop); sum += env[i]; }
-        if (!cancelled) setRms({ env, rate: 10, mean: sum / Math.max(1, env.length) });
-      } catch { /* energy readout stays blank */ }
+        const n = Math.floor(ch.length / hop);
+        const env = new Float32Array(n), bright = new Float32Array(n); let sum = 0, bsum = 0;
+        for (let i = 0; i < n; i++) {
+          let s = 0, d = 0;
+          for (let j = i * hop; j < (i + 1) * hop; j++) { s += ch[j] * ch[j]; const df = ch[j] - (j > 0 ? ch[j - 1] : 0); d += df * df; }
+          env[i] = Math.sqrt(s / hop); bright[i] = s > 1e-9 ? Math.sqrt(d / s) : 0; sum += env[i]; bsum += bright[i];
+        }
+        if (!cancelled) setRms({ env, bright, rate: 10, mean: sum / Math.max(1, n), brightMean: bsum / Math.max(1, n) });
+      } catch { /* readouts stay blank */ }
     })();
     return () => { cancelled = true; };
   }, [audioUrl]);
@@ -166,16 +201,11 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const pacing = start <= 15 ? "Instant — lands inside the first 15 s" : start <= 30 ? "Fast — inside the 30 s skip window" : start <= 60 ? "Moderate — after the 30 s skip window" : "Late — listeners may skip before it arrives";
   const fit15 = length <= 15 ? "Fits a 15 s clip" : `Needs trimming by ${Math.round(length - 15)} s`;
   const fit30 = length <= 30 ? (length >= 7 ? "Fits a 30 s clip" : "Too short to carry 30 s") : `Needs trimming by ${Math.round(length - 30)} s`;
-  const energyOf = (w: Win) => {
-    if (!rms || rms.mean <= 0) return null;
-    const a = Math.floor(w.start * rms.rate), b = Math.min(rms.env.length, Math.ceil(w.end * rms.rate));
-    if (b <= a) return null; let s = 0; for (let i = a; i < b; i++) s += rms.env[i];
-    return 20 * Math.log10((s / (b - a)) / rms.mean);
-  };
-  const energy = energyOf(win);
-  const energyText = energy == null ? "--" : `${energy >= 0 ? "+" : ""}${energy.toFixed(1)} dB`;
-  const isPrimary = primary != null && Math.abs(primary.start - start) < 0.3 && Math.abs(primary.end - end) < 0.3;
-  const lift = rms ? 20 * Math.log10((envMean(rms, start, Math.min(end, start + 4)) || 1e-9) / (envMean(rms, Math.max(0, start - 6), start) || 1e-9)) : null;
+  const energy = rms && rms.mean > 0 ? db(envMean(rms, start, end), rms.mean) : null;
+  const energyText = energy == null || !isFinite(energy) ? "--" : `${energy >= 0 ? "+" : ""}${energy.toFixed(1)} dB`;
+  const brightText = rms && rms.brightMean > 0 ? `${Math.round((meanOf(rms.bright, rms.rate, start, end) / rms.brightMean - 1) * 100)}% vs track` : "--";
+  const isPrimary = primary != null && primary.archetype === kind && Math.abs(primary.start - start) < 0.3 && Math.abs(primary.end - end) < 0.3;
+  const lift = rms ? db(envMean(rms, start, Math.min(end, start + 4)), envMean(rms, Math.max(0, start - 6), start)) : null;
   const liftText = lift == null || !isFinite(lift) ? "--" : `${lift >= 0 ? "+" : ""}${lift.toFixed(1)} dB`;
   const beat = bpm ? 60 / bpm : null;
   const tempoAlign = beat ? (() => { const off = (start % (beat * 4)) / beat; const d = Math.min(off, 4 - off); return d < 0.25 ? "On the bar downbeat" : `${d.toFixed(1)} beats off the bar`; })() : "-- (tempo not measured)";
@@ -183,7 +213,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const setBStart = (v: number) => { bTouched.current = true; setActive("B"); setCandB(b => ({ start: Math.min(v, b.end - 3), end: b.end })); };
   const setBEnd = (v: number) => { bTouched.current = true; setActive("B"); setCandB(b => ({ start: b.start, end: Math.max(v, b.start + 3) })); };
   const commit = () => {
-    const p: PrimaryHook = { start, end, source: active, mode: isSingle ? "single" : "ab", arc: isSingle ? candA : undefined };
+    const p: PrimaryHook = { start, end, source: active, archetype: kind, arc: candA };
     setPrimary(p);
     try { sessionStorage.setItem(primaryKey(trackId), JSON.stringify(p)); } catch { /* ignore */ }
     window.dispatchEvent(new CustomEvent("unmute:primary-hook", { detail: { trackId, ...p } }));
@@ -191,49 +221,61 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const toggle = (k: "A" | "B", label: string) => <button type="button" aria-pressed={active === k} onClick={() => setActive(k)}
     className={`flex-1 border px-3 py-3 text-left font-mono text-[11px] uppercase transition-colors ${active === k ? "border-accent-cyan bg-accent-cyan/10 text-accent-cyan" : "border-surface-border bg-surface-panel text-text-muted-steel hover:text-text-lcd"}`}>
     <span className="flex items-center gap-2"><Headphones className="h-3.5 w-3.5" />Audition {k} · {label}</span>
-    <span className="mt-1 block text-[10px] text-text-muted-steel">{formatTime(k === "A" ? candA.start : candB.start)}–{formatTime(k === "A" ? candA.end : candB.end)}{primary?.source === k ? " · primary" : ""}</span></button>;
+    <span className="mt-1 block text-[10px] text-text-muted-steel">{formatTime(k === "A" ? candA.start : candB.start)}–{formatTime(k === "A" ? candA.end : candB.end)}{primary?.source === k && primary.archetype === kind ? " · primary" : ""}</span></button>;
+  const slider = (label: string, value: number, min: number, max: number, onChange: (v: number) => void) => <label className="mt-3 block font-mono text-[10px] uppercase text-text-muted-steel">{label} · {formatTime(value)}
+    <input type="range" min={min} max={max} step={0.5} value={value} onChange={e => onChange(Number(e.target.value))} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label={label} /></label>;
+  const readoutNote = active === "A"
+    ? `Full musical arc: arrives at ${formatTime(start)} (${Math.round(start / Math.max(1, total) * 100)}% through the track) and runs ${Math.round(length)} s — the complete ${kind === "drop" ? "build and release" : "phrase"} for streaming listeners.`
+    : length <= 15 ? `Viral cut: ${Math.round(length)} s fits a 15 s TikTok / Reels clip${kind === "drop" ? " and ends right on the drop — maximum anticipation" : ""}.` : `Viral cut: ${Math.round(length)} s is over the 15 s clip limit — trim ${Math.round(length - 15)} s.`;
 
   return <PhaseFrame number="02" name="Hook Analysis">
     <DiagnosticCard label="UNMUTE / HOOK A/B AUDITION" status={`AUDITIONING ${active}`} primaryLabel="Track transport" secondaryLabel="Candidate readout"
-      primary={<><div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          {isSingle ? <StatusPill tone="amber">Single-Hook Structure: Breakdown Vocal Payoff</StatusPill> : <StatusPill>A/B Structure: Detected vs Custom</StatusPill>}
-          <Button size="sm" variant="ghost" onClick={() => setMode(!isSingle)}>{isSingle ? "Switch to A/B mode" : "Single-Hook mode"}</Button>
+      primary={<>
+        <div className="mb-4">
+          <p className="mb-2 font-mono text-[10px] uppercase text-text-muted-steel">Hook archetype{archetype === null ? " · detecting…" : ""}</p>
+          <div role="radiogroup" aria-label="Hook archetype" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            {ARCHETYPES.map(a => <button key={a.id} type="button" role="radio" aria-checked={kind === a.id} onClick={() => chooseArchetype(a.id)}
+              className={`border px-3 py-2 text-left transition-colors ${kind === a.id ? "border-accent-amber bg-accent-amber/10 text-accent-amber" : "border-surface-border bg-surface-panel text-text-muted-steel hover:text-text-lcd"}`}>
+              <span className="block font-mono text-[11px] uppercase">{a.icon} {a.label}</span><span className="mt-1 block text-[10px] text-text-muted-steel">{a.hint}</span></button>)}
+          </div>
         </div>
-        {isSingle && <div className="mb-4 border border-surface-border bg-surface-panel p-4">
-          <p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate A · breakdown arc{breakdown ? ` · band drop found at ${formatTime(breakdown.start)}` : " · no clear band drop found, set it by ear"}</p>
-          <label className="mt-3 block font-mono text-[10px] uppercase text-text-muted-steel">Start · {formatTime(candA.start)}
-            <input type="range" min={0} max={Math.max(1, total - 3)} step={0.5} value={candA.start} onChange={e => { const v = Number(e.target.value); const len = candA.end - candA.start; persistArc({ start: v, end: Math.min(total, v + len) }); bTouched.current = false; setActive("A"); }} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label="Candidate A start" /></label>
-          <label className="mt-3 block font-mono text-[10px] uppercase text-text-muted-steel">End · {formatTime(candA.end)}
-            <input type="range" min={3} max={total} step={0.5} value={candA.end} onChange={e => { persistArc({ start: candA.start, end: Math.max(Number(e.target.value), candA.start + 3) }); setActive("A"); }} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label="Candidate A end" /></label>
-        </div>}
-        <div className="mb-4 flex flex-col gap-2 sm:flex-row">{toggle("A", isSingle ? "Full Musical Arc" : "AI Detected")}{toggle("B", isSingle ? "Punchy 15s Cut" : "Producer Custom")}</div>
-        <TrackScrubber key={active} audioUrl={audioUrl} loading={loading} hookStart={start} hookEnd={end} fallbackDuration={total} seedLabel={trackTitle + hook.hookLine} emptyMessage="Audio is unavailable for this recording." />
+        <div className="mb-4 border border-surface-border bg-surface-panel p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate A · {meta.aLabel} · {arcOverride ? "set by you" : det.found ? det.note : `${det.note} — set it by ear`}</p>
+            {arcOverride && <Button size="sm" variant="ghost" onClick={() => persistArc(null)}>Reset to detected</Button>}
+          </div>
+          {slider("Candidate A start", candA.start, 0, Math.max(1, total - 3), v => { setActive("A"); persistArc({ start: v, end: Math.min(total, v + (candA.end - candA.start)) }); })}
+          {slider("Candidate A end", candA.end, 3, total, v => { setActive("A"); persistArc({ start: candA.start, end: Math.max(v, candA.start + 3) }); })}
+        </div>
+        <div className="mb-4 flex flex-col gap-2 sm:flex-row">{toggle("A", meta.aLabel)}{toggle("B", meta.bLabel)}</div>
+        <TrackScrubber key={`${active}-${kind}`} audioUrl={audioUrl} loading={loading} hookStart={start} hookEnd={end} fallbackDuration={total} seedLabel={trackTitle + hook.hookLine} emptyMessage="Audio is unavailable for this recording." />
         <div className="mt-6 border border-surface-border bg-surface-panel p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate B window{isSingle ? " · 15 s cut of the arc" : ""}</p><Button size="sm" variant="ghost" onClick={() => { bTouched.current = true; setCandB(isSingle ? { start: candA.start, end: Math.min(total, candA.start + 15) } : candA); }}>{isSingle ? "Reset to first 15 s" : "Copy A"}</Button></div>
-          <label className="mt-4 block font-mono text-[10px] uppercase text-text-muted-steel">Start · {formatTime(candB.start)}
-            <input type="range" min={0} max={Math.max(1, total - 3)} step={0.5} value={candB.start} onChange={e => setBStart(Number(e.target.value))} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label="Candidate B start" /></label>
-          <label className="mt-3 block font-mono text-[10px] uppercase text-text-muted-steel">End · {formatTime(candB.end)}
-            <input type="range" min={3} max={total} step={0.5} value={candB.end} onChange={e => setBEnd(Number(e.target.value))} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label="Candidate B end" /></label>
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate B · {meta.bLabel}</p><Button size="sm" variant="ghost" onClick={() => { bTouched.current = false; setCandB(arcOverride ? { start: candA.start, end: Math.min(candA.end, candA.start + 15) } : det.b); }}>Reset B</Button></div>
+          {slider("Candidate B start", candB.start, 0, Math.max(1, total - 3), setBStart)}
+          {slider("Candidate B end", candB.end, 3, total, setBEnd)}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button onClick={commit} disabled={isPrimary}>{isPrimary ? <><Check className="h-4 w-4" /> Primary Hook Active</> : <>Set {active} as Primary Hook</>}</Button>
-          {primary && <StatusPill tone="amber">PRIMARY / {primary.source} · {formatTime(primary.start)}–{formatTime(primary.end)}</StatusPill>}
+          {primary && <StatusPill tone="amber">PRIMARY / {archOf(primary.archetype).label} · {primary.source} · {formatTime(primary.start)}–{formatTime(primary.end)}</StatusPill>}
         </div></>}
       secondary={<><StatusPill tone="cyan">AUDITIONING {active}</StatusPill>
-        {isSingle && <p className="mt-3 border border-accent-amber/40 p-3 text-xs text-text-lcd">{active === "A" ? `Full arrangement pacing: the payoff arrives at ${formatTime(start)} (${Math.round(start / Math.max(1, total) * 100)}% through the track) and runs ${Math.round(length)} s — built for full-track streaming listeners who stay to the climax.` : length <= 15 ? `Short-form check: ${Math.round(length)} s cut fits a 15 s TikTok / Reels clip and opens straight on the vocal drop.` : `Short-form check: ${Math.round(length)} s is over the 15 s clip limit — trim ${Math.round(length - 15)} s.`}</p>}
+        <p className="mt-3 border border-accent-amber/40 p-3 text-xs text-text-lcd">{readoutNote}</p>
         <Readout label="Arrival · measured from window" value={formatTime(start)} /><p className="text-xs text-text-muted-steel">{pacing}</p>
         <Readout label="Length" value={`${Math.round(length)} s${lengthBars ? ` · ${lengthBars}` : ""}`} />
         <Readout label="Tempo alignment · measured" value={tempoAlign} />
         <Readout label="Entry lift vs previous 6 s · measured" value={liftText} />
+        <Readout label="Energy vs track average · measured" value={energyText} />
+        <Readout label="Upper-mid brightness · measured" value={brightText} />
         <Readout label="TikTok / Reels 15 s" value={fit15} />
         <Readout label="TikTok / Reels 30 s" value={fit30} />
-        <Readout label="Energy vs track average · measured" value={energyText} />
-        {active === "A" ? <><Readout label="Hook potential · AI estimate" value={scoreText(hook.hookScore)} /><SignalBar value={hook.hookScore} amber />
+        {active === "A" && kind === "chorus" && !arcOverride ? <><Readout label="Hook potential · AI estimate" value={scoreText(hook.hookScore)} /><SignalBar value={hook.hookScore} amber />
           <Readout label="Replay potential · AI estimate" value={scoreText(hook.replayPotential)} /><SignalBar value={hook.replayPotential} /></>
-          : <p className="mt-3 text-xs text-text-muted-steel">AI scores apply to Candidate A only. Re-run analysis to score a custom window.</p>}
+          : <p className="mt-3 text-xs text-text-muted-steel">AI scores apply only to the original detected chorus window. Re-run analysis to score this window.</p>}
         {telemetry && <div className="mt-5 border-t border-surface-border pt-4"><StatusPill tone="amber">{measured ? "LEVEL SEGMENT" : "ARRANGEMENT"} / {telemetry.critical_flag.timestamp}</StatusPill><p className="mt-3 text-sm text-text-lcd">{telemetry.critical_flag.headline}</p><p className="mt-2 text-sm text-text-muted-steel">{telemetry.critical_flag.tactical_action}</p></div>}</>}
     />
-    <FindingReveal category={`CANDIDATE ${active} / ${formatTime(start)}–${formatTime(end)}`} takeaway={active === "A" ? hook.hookLine || pacing : pacing} explanation={`${hook.reason} Candidate A is the section whose harmony repeats most strongly later in the song, weighted by sustained energy. Arrival, length, clip fit and energy are calculated in your browser from the window shown; hook and replay scores are AI assessments of Candidate A, not listener data.`} expanded={expanded} onExpandedChange={setExpanded} />
+    <FindingReveal category={`${meta.label.toUpperCase()} / CANDIDATE ${active} / ${formatTime(start)}–${formatTime(end)}`} takeaway={active === "A" && kind === "chorus" ? hook.hookLine || pacing : pacing}
+      explanation={`How Candidate A was found for "${meta.label}": ${kind === "drop" ? "the biggest loudness jump that follows a steady build over the previous 16 s; A covers the 16 s build plus 12 s of the drop, B is the 15 s just before the drop." : kind === "breakdown" ? "the sharpest point where loudness falls after a loud passage but a lead element keeps playing; A covers 31 s from that point, B its first 15 s." : kind === "climax" ? "the 20 s stretch with the most combined loudness and upper-mid/treble brightness (where solos and lead lines sit); A covers 28 s from there, B the brightest 15 s inside it." : `the section whose harmony repeats most strongly later in the song. ${hook.reason}`} These are simple signal rules computed in your browser, not an AI listening to the song — if they miss, move the A sliders by ear. Hook and replay scores are AI assessments, not listener data.`}
+      expanded={expanded} onExpandedChange={setExpanded} />
   </PhaseFrame>;
 }
 
@@ -243,20 +285,21 @@ function HookAnchor({ trackId, kind }: { trackId?: string | null; kind: AnchorKi
   if (!p) return <p className="mb-4 border border-surface-border p-3 font-mono text-[10px] uppercase text-text-muted-steel">No primary hook confirmed yet · set one in Phase 2 to anchor this advice</p>;
   const arc = p.arc ?? { start: p.start, end: p.end };
   const t = formatTime(arc.start), te = formatTime(arc.end), cut = `${formatTime(arc.start)}–${formatTime(Math.min(arc.end, arc.start + 15))}`;
-  const single = p.mode === "single";
-  const text: Record<AnchorKind, string> = single ? {
-    audience: `Retention plan: everything before ${t} must keep listeners in the track long enough to reach the breakdown payoff (${t}–${te}). Use the intro and verses to build anticipation; listeners who arrive via the short clip already know the payoff and will wait for it.`,
-    platforms: `Short-form: post the ${cut} vocal-drop cut on TikTok / Reels / Shorts. Streaming: pitch the full arc ${t}–${te} as the climax, and consider a radio/edit version that reaches ${t} sooner.`,
-    improvements: `Mix focus at ${t}: make the instrument drop clean and abrupt, keep the lead vocal dry and forward, automate reverb/delay throws on the chant tails, and check the vocal level against the dense section before it so the drop feels like contrast, not a level dip.`,
-    consistency: `Release strategy: tease the ${cut} cut before release, lead every promo asset with the ${t} vocal moment, and caption around "wait for ${t}" to pull short-form listeners into the full track.`,
-  } : {
-    audience: `Retention plan anchored to the primary hook at ${t}–${te}: make sure listeners reach it before the 30 s skip window where possible.`,
-    platforms: `Use ${cut} as the short-form clip and the full ${t}–${te} window for streaming previews.`,
-    improvements: `Prioritise mix decisions around ${t}–${te}: this is the moment the track is judged on.`,
-    consistency: `Build teasers and promo assets around the ${t}–${te} hook.`,
+  const kindA: Archetype = p.archetype ?? (p.mode === "single" ? "breakdown" : "chorus");
+  const moment = { drop: "the build-up into the drop", climax: "the instrumental climax", chorus: "the chorus hook", breakdown: "the breakdown payoff" }[kindA];
+  const text: Record<AnchorKind, string> = {
+    audience: kindA === "drop" ? `Retention plan: the riser (${t}–${te}) is the anticipation hook. Keep earlier sections tight so listeners reach the build; the tension before the drop is what holds them.` : `Retention plan: everything before ${t} must keep listeners in the track long enough to reach ${moment} (${t}–${te}).${arc.start > 30 ? " It arrives after the 30 s skip window, so the intro needs a tease of it." : ""}`,
+    platforms: `Short-form: post the ${cut} cut on TikTok / Reels / Shorts${kindA === "drop" ? ", ending on the drop to create curiosity" : ""}. Streaming: pitch ${t}–${te} as the peak moment, and consider an edit that reaches ${t} sooner.`,
+    improvements: {
+      drop: `Mix focus at ${t}: automate a filter sweep and riser volume through the build, thin the low end just before the drop, and make the drop hit with full kick and bass for maximum contrast.`,
+      climax: `Mix focus at ${t}: give the lead instrument room in 1–5 kHz, carve competing guitars/synths and vocals, and ride its level so the solo stays on top without harsh peaks.`,
+      chorus: `Mix focus at ${t}: keep the lead vocal forward and clear, widen the chorus backing, and lift the arrangement slightly versus the verse so the hook feels bigger.`,
+      breakdown: `Mix focus at ${t}: make the instrument drop clean and abrupt, keep the remaining lead dry and forward, and use reverb/delay throws on phrase tails so the drop feels like contrast, not a level dip.`,
+    }[kindA],
+    consistency: `Release strategy: tease the ${cut} cut before release, lead promo assets with ${moment} at ${t}, and caption around "wait for ${t}" to pull short-form listeners into the full track.`,
   };
   return <div className="mb-4 border border-accent-amber/40 bg-surface-panel p-4">
-    <StatusPill tone="amber">{single ? "ANCHORED / BREAKDOWN VOCAL PAYOFF" : "ANCHORED / PRIMARY HOOK"} · {t}–{te}</StatusPill>
+    <StatusPill tone="amber">ANCHORED / {archOf(kindA).label.toUpperCase()} · {t}–{te}</StatusPill>
     <p className="mt-3 text-sm leading-relaxed text-text-lcd">{text[kind]}</p>
     <p className="mt-2 text-[11px] text-text-muted-steel">Guidance follows the hook you confirmed in Phase 2; it is advice, not measured listener data.</p>
   </div>;
