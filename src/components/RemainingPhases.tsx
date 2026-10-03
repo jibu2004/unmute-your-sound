@@ -76,47 +76,100 @@ function snapToOnset(r: Env, t: number, back: number, fwd: number) {
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
 type Detection = { a: Win; b: Win; found: boolean; note: string };
-/** Lightweight heuristics over the loudness / brightness envelopes. No neural models. */
-function detect(kind: Archetype, r: Env | null, total: number, chorus: Win): Detection {
-  const fit = (s: number, len: number): Win => { const st = Math.max(0, Math.min(s, total - Math.min(len, total))); return { start: r1(st), end: r1(Math.min(total, st + len)) }; };
-  const chorusDet = (): Detection => ({ a: chorus, b: fit(chorus.start, Math.min(15, chorus.end - chorus.start)), found: true, note: "harmonic recurrence window" });
-  if (!r || kind === "chorus") return kind === "chorus" || !r ? { ...chorusDet(), found: kind === "chorus", note: r ? "harmonic recurrence window" : "waiting for audio" } : chorusDet();
+type Sec = { label: string; startSec: number; endSec: number };
+const secKey = (id: string | null) => `unmute:sections:${id ?? "local"}`;
+function readSections(id: string | null): Sec[] {
+  try { const v = JSON.parse(sessionStorage.getItem(secKey(id)) ?? "[]"); return Array.isArray(v) ? v.filter((s: Sec) => typeof s?.label === "string" && s.endSec > s.startSec) : []; } catch { return []; }
+}
+/** Candidate B = punchy 15 s window inside A, never identical to A. */
+function bInside(a: Win, total: number, prefer: "start" | "end" | number = "start"): Win {
+  const len = a.end - a.start;
+  const bl = Math.min(15, len > 6 ? Math.max(4, len - 3) : Math.max(4, len * 0.6));
+  let s = prefer === "start" ? a.start : prefer === "end" ? a.end - bl : prefer;
+  s = Math.max(a.start, Math.min(s, a.end - bl));
+  const b = { start: r1(s), end: r1(Math.min(total, s + bl)) };
+  if (Math.abs(b.start - a.start) < 0.2 && Math.abs(b.end - a.end) < 0.2) b.end = r1(Math.max(b.start + 3, b.end - 3));
+  return b;
+}
+const has = (s: Sec, re: RegExp) => re.test(s.label.toLowerCase());
+/** Step 1: use the arrangement tagged in Phase 1. */
+function fromSections(kind: Archetype, secs: Sec[], r: Env | null, total: number): Detection | null {
+  if (!secs.length) return null;
+  const loud = (s: Sec) => (r ? envMean(r, s.startSec, s.endSec) : 0);
+  const arc = (s: Sec): Win => ({ start: r1(s.startSec), end: r1(Math.min(s.endSec, s.startSec + 32, total)) });
   if (kind === "drop") {
-    // Drop point x: the loudest jump after a steady build. score = jump into x + ramp over the previous 16 s.
-    let best = -1, bestV = 4;
-    for (let x = 18; x + 12 <= total; x += 0.25) {
+    const drop = secs.find(s => has(s, /drop/));
+    if (drop) { const a: Win = { start: r1(Math.max(0, drop.startSec - 12)), end: r1(Math.min(total, drop.startSec + 16)) }; return { a, b: bInside(a, total, drop.startSec - 10), found: true, note: `tagged Drop at ${formatTime(drop.startSec)}` }; }
+    const i = secs.findIndex((s, k) => k > 0 && has(s, /chorus|hook/) && has(secs[k - 1], /pre|build/));
+    if (i > 0) { const x = secs[i].startSec; const a: Win = { start: r1(Math.max(secs[i - 1].startSec, x - 16)), end: r1(Math.min(total, x + 12)) }; return { a, b: bInside(a, total, x - 10), found: true, note: `Build → Chorus at ${formatTime(x)}` }; }
+    return null;
+  }
+  if (kind === "climax") {
+    const pick = secs.filter(s => has(s, /solo/))[0] ?? secs.filter(s => has(s, /bridge/)).sort((x, y) => loud(y) - loud(x))[0];
+    if (!pick) return null;
+    const a = arc(pick); return { a, b: bInside(a, total, "start"), found: true, note: `tagged ${pick.label} at ${formatTime(pick.startSec)}` };
+  }
+  if (kind === "chorus") {
+    const ch = secs.filter(s => has(s, /chorus|hook/) && !has(s, /pre/));
+    if (!ch.length) return null;
+    const pick = r ? [...ch].sort((x, y) => loud(y) - loud(x))[0] : ch[0];
+    const a = arc(pick); return { a, b: bInside(a, total, "start"), found: true, note: `tagged ${pick.label} at ${formatTime(pick.startSec)}` };
+  }
+  const bd = secs.find(s => has(s, /breakdown|strip/));
+  if (bd) { const a = arc(bd); return { a, b: bInside(a, total, "start"), found: true, note: `tagged ${bd.label} at ${formatTime(bd.startSec)}` }; }
+  if (!r) return null;
+  const lastBig = secs.map((s, k) => ({ s, k })).filter(({ s }) => has(s, /chorus|hook|outro|drop/)).pop();
+  const pool = secs.slice(1, lastBig ? lastBig.k : secs.length).filter(s => s.startSec > total * 0.3);
+  if (!pool.length) return null;
+  const q = pool.sort((x, y) => loud(x) - loud(y))[0];
+  if (loud(q) > r.mean * 0.9) return null;
+  const a = arc(q); return { a, b: bInside(a, total, "start"), found: true, note: `quietest section (${q.label}) before the finale` };
+}
+/** Step 2: lightweight relative-contrast heuristics over the envelopes. No neural models, no fixed dB gates. */
+function detect(kind: Archetype, r: Env | null, total: number, chorus: Win, secs: Sec[] = []): Detection {
+  const fit = (s: number, len: number): Win => { const st = Math.max(0, Math.min(s, total - Math.min(len, total))); return { start: r1(st), end: r1(Math.min(total, st + len)) }; };
+  const chorusDet = (): Detection => ({ a: chorus, b: bInside(chorus, total, "start"), found: true, note: "harmonic recurrence window" });
+  const tagged = fromSections(kind, secs, r, total);
+  if (tagged) return tagged;
+  if (!r || kind === "chorus") return kind === "chorus" || !r ? { ...chorusDet(), found: kind === "chorus", note: r ? "harmonic recurrence window" : "waiting for audio" } : chorusDet();
+  const away = (x: number) => x < chorus.start - 8 || x > chorus.end + 8;
+  if (kind === "drop") {
+    let best = -1, bestV = 0;
+    for (let x = 14; x + 10 <= total; x += 0.25) {
       const pre = envMean(r, x - 2, x), post = envMean(r, x, x + 4);
-      const jump = db(post, pre), ramp = db(pre, envMean(r, x - 16, x - 12));
-      if (post < r.mean) continue;
-      const v = jump + 0.5 * Math.max(0, ramp);
+      const jump = db(post, pre), ramp = db(pre, envMean(r, x - 14, x - 10));
+      if (post < r.mean * 0.85 || jump <= 0.5) continue;
+      const v = jump + 0.5 * Math.max(0, ramp) + (away(x) ? 0.3 : 0);
       if (v > bestV) { bestV = v; best = x; }
     }
-    if (best < 0) return { ...chorusDet(), found: false, note: "no clear build-and-drop found" };
+    if (best < 0) return { ...chorusDet(), found: false, note: "no build-and-release contour found" };
     const x = snapToOnset(r, best, 1, 1);
-    return { a: { start: r1(Math.max(0, x - 16)), end: r1(Math.min(total, x + 12)) }, b: fit(x - 13, 15), found: true, note: `drop lands at ${formatTime(x)}` };
+    const a: Win = { start: r1(Math.max(0, x - 16)), end: r1(Math.min(total, x + 12)) };
+    return { a, b: bInside(a, total, x - 12), found: true, note: `strongest relative lift at ${formatTime(x)} (+${bestV.toFixed(1)})` };
   }
   if (kind === "breakdown") {
-    let best = -1, bestDrop = 4;
-    for (let x = 12; x + 15 <= total - 8; x += 0.5) {
-      const before = envMean(r, x - 12, x), after = envMean(r, x, x + 15);
-      if (before < r.mean || after < r.mean * 0.3) continue;
-      const d = db(before, after);
+    let best = -1, bestDrop = 0;
+    for (let x = 12; x + 12 <= total - 6; x += 0.5) {
+      const before = envMean(r, x - 10, x), after = envMean(r, x, x + 12);
+      if (before < r.mean * 0.8 || after < r.mean * 0.2) continue;
+      const d = db(before, after) + (x > total * 0.4 ? 0.5 : 0);
       if (d > bestDrop) { bestDrop = d; best = x; }
     }
-    if (best < 0) return { ...chorusDet(), found: false, note: "no clear band drop found" };
+    if (best < 0 || bestDrop < 1) return { ...chorusDet(), found: false, note: "no relative energy cut found" };
     const x = snapToOnset(r, best, 2, 1);
-    return { a: fit(x, 31), b: fit(x, 15), found: true, note: `band drops out at ${formatTime(x)}` };
+    const a = fit(x, 30);
+    return { a, b: bInside(a, total, "start"), found: true, note: `sharpest relative cut at ${formatTime(x)}` };
   }
-  // climax: sustained 20 s window with the highest loudness x brightness, then the best 15 s inside it.
+  // climax: 20 s window with highest loudness x brightness relative to the track, preferring windows outside the chorus.
   const score = (s: number, len: number) => (envMean(r, s, s + len) / (r.mean || 1)) * (meanOf(r.bright, r.rate, s, s + len) / (r.brightMean || 1));
-  let best = -1, bestV = 1.05;
-  for (let s = 10; s + 20 <= total - 5; s += 0.5) { const v = score(s, 20); if (v > bestV) { bestV = v; best = s; } }
-  if (best < 0) return { ...chorusDet(), found: false, note: "no standout upper-mid peak found" };
+  let best = -1, bestV = 0;
+  for (let s = 10; s + 20 <= total - 5; s += 0.5) { const v = score(s, 20) * (away(s) ? 1.05 : 1); if (v > bestV) { bestV = v; best = s; } }
+  if (best < 0) return { ...chorusDet(), found: false, note: "no upper-mid peak found" };
   const st = snapToOnset(r, best, 4, 2);
   const a = fit(st, 28);
   let bs = a.start, bv = -1;
   for (let s = a.start; s + 15 <= a.end; s += 0.5) { const v = score(s, 15); if (v > bv) { bv = v; bs = s; } }
-  return { a, b: fit(bs, 15), found: true, note: `upper-mid peak at ${formatTime(st)}` };
+  return { a, b: bInside(a, total, bs), found: true, note: `brightest sustained peak at ${formatTime(st)}` };
 }
 /** Pick the archetype whose signature is strongest when the producer hasn't chosen one. */
 function autoArchetype(r: Env, total: number, chorus: Win): Archetype {
