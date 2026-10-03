@@ -143,13 +143,13 @@ export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<A
       label: `Segment ${i + 1}`, startSec, endSec: boundaries[i + 1] ?? duration,
       note: i === 0 ? "Opening level segment (measured audio)." : "Estimated boundary at a sustained level change; musical role unverified.",
     }));
-    let bpm: number | null = null, musicalKey: string | null = null, keyConfidence: number | null = null, mode: "major" | "minor" | null = null;
+    let bpm: number | null = null, tempoConfidence: number | null = null, musicalKey: string | null = null, keyConfidence: number | null = null, mode: "major" | "minor" | null = null;
     let spectrum: AudioMetrics["spectrum"] = null;
     let hook: { startSec: number; endSec: number; repetitionPct: number } | null = null;
     try {
       const mono = mixMono(channels);
       const tempo = detectTempo(mono, fs);
-      if (tempo) bpm = tempo.bpm;
+      if (tempo) { bpm = tempo.bpm; tempoConfidence = Math.round(tempo.confidence * 100); }
       const key = detectKey(mono, fs);
       if (key) { musicalKey = key.key; mode = key.mode; keyConfidence = Math.round(key.confidence * 100); }
       spectrum = spectralBands(mono, fs);
@@ -159,7 +159,7 @@ export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<A
     const energy = integratedLufs != null ? Math.max(0, Math.min(100, Math.round(((integratedLufs + 30) / 24) * 100))) : null;
     return {
       source: "browser-dsp", durationSeconds: duration,
-      bpm, musicalKey, keyConfidence, spectrum, energy, mood: moodFrom(mode, bpm, energy),
+      bpm, tempoConfidence, musicalKey, scale: mode, keyConfidence, spectrum, energy, mood: moodFrom(mode, bpm, energy),
       samplePeakDbfs: round1(db(peak)), truePeakDbtp, integratedLufs, crestFactorDb, loudnessRangeLu, energyLiftSec,
       hookStartSec: hook?.startSec ?? null, hookEndSec: hook?.endSec ?? null, hookRepetitionPct: hook?.repetitionPct ?? null,
       loudnessImpression: "Not assessed", vocalPresence: ctx.vocalPresence ? `${ctx.vocalPresence} (artist-declared)` : "Not declared", instrumentation: [],
