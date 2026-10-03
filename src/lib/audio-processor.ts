@@ -1,4 +1,4 @@
-import type { AudioMetrics } from "./audio-metrics";
+import { labelArrangement, type AudioMetrics } from "./audio-metrics";
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 const db = (v: number) => 20 * Math.log10(Math.max(v, 1e-9));

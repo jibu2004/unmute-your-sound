@@ -6,7 +6,15 @@ type TimelineSection = {
   label: string;
   startSec: number;
   endSec: number;
+  bands?: { sub: number; bass: number; mid: number; high: number } | null;
 };
+
+const LANES = [
+  { key: "sub", name: "Sub / Low", range: "20–80 Hz" },
+  { key: "bass", name: "Bass / Punch", range: "80–250 Hz" },
+  { key: "mid", name: "Mid / Core", range: "250 Hz–4 kHz" },
+  { key: "high", name: "High / Air", range: "4–20 kHz" },
+] as const;
 
 type WaveformTimelineProps = {
   waveform: number[];
@@ -36,13 +44,30 @@ export function WaveformTimeline({ waveform, sections, time, timelineEnd, active
           <Button key={`${s.startSec}-${i}`} type="button" variant="ghost" title={`${s.label} · ${formatTime(s.startSec)}–${formatTime(s.endSec)}`} aria-label={`Play ${s.label} from ${formatTime(s.startSec)} to ${formatTime(s.endSec)}`} aria-pressed={activeIndex === i} onMouseEnter={() => onHoverSection(i)} onMouseLeave={() => onHoverSection(null)} onFocus={() => onHoverSection(i)} onBlur={() => onHoverSection(null)} onClick={() => onSelectSection(i)}
             className={`absolute top-0 h-full min-w-0 rounded-none border-l border-accent-amber/60 p-0 hover:bg-accent-cyan/10 focus-visible:z-10 focus-visible:ring-accent-cyan ${activeIndex === i ? "bg-accent-cyan/10" : "bg-transparent"}`}
             style={{ left: `${Math.max(0, Math.min(100, s.startSec / timelineEnd * 100))}%`, width: `${Math.max(0, Math.min(timelineEnd, s.endSec) - Math.max(0, s.startSec)) / timelineEnd * 100}%` }}>
+            <span className={`pointer-events-none absolute left-1 top-1 max-w-[calc(100%-0.5rem)] truncate border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide ${/chorus/i.test(s.label) ? "border-accent-amber/70 bg-surface-base/85 text-accent-amber" : "border-surface-border bg-surface-base/85 text-text-lcd"}`} aria-hidden="true">{s.label}</span>
             <span className="sr-only">{s.label} · {formatTime(s.startSec)}–{formatTime(s.endSec)}</span>
           </Button>
         ))}
         <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-accent-cyan" style={{ left: `${Math.min(100, time / timelineEnd * 100)}%` }} />
         {sections.length === 0 && <div className="flex h-full items-center px-4 text-xs text-text-muted-steel">{emptyMessage}</div>}
       </div>
-      <p className="mt-3 font-mono text-[10px] uppercase text-text-muted-steel">Amber = inferred section boundary <span className="mx-2">/</span> Cyan = audio playhead</p>
+      {sections.some(s => s.bands) && <div className="mt-3 space-y-1" aria-label="Frequency band activity per section (measured)">
+        {LANES.map(lane => {
+          const max = Math.max(1, ...sections.map(s => s.bands?.[lane.key] ?? 0));
+          return <div key={lane.key} className="flex items-center gap-2">
+            <span className="w-28 shrink-0 font-mono text-[9px] uppercase text-text-muted-steel" title={lane.range}>{lane.name}</span>
+            <div className="relative h-3 flex-1 bg-surface-base">
+              {sections.map((s, i) => {
+                const v = s.bands?.[lane.key];
+                return <div key={i} title={`${s.label} · ${lane.name}: ${v != null ? `${v.toFixed(1)}% of section energy` : "not measured"}`} className={`absolute inset-y-0 border-l border-surface-border ${activeIndex === i ? "bg-accent-cyan" : "bg-text-muted-steel"}`}
+                  style={{ left: `${s.startSec / timelineEnd * 100}%`, width: `${(Math.min(timelineEnd, s.endSec) - s.startSec) / timelineEnd * 100}%`, opacity: v != null ? 0.15 + 0.85 * (v / max) : 0.05 }} />;
+              })}
+            </div>
+          </div>;
+        })}
+        <p className="font-mono text-[9px] uppercase text-text-muted-steel">Band activity = measured share of each section's spectral energy (brighter = more). Frequency bands, not separated stems.</p>
+      </div>}
+      <p className="mt-3 font-mono text-[10px] uppercase text-text-muted-steel">Section names are estimates; Chorus is anchored to the repeated hook <span className="mx-2">/</span> Cyan = audio playhead</p>
     </>
   );
 }
