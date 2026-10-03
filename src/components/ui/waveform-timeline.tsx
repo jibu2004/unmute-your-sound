@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -73,7 +73,7 @@ export function WaveformTimeline({ waveform, sections, time, timelineEnd, active
           const chipClass = `flex max-w-full items-center gap-1 truncate rounded-sm border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide ${chorus ? "border-accent-amber bg-accent-amber/15 text-accent-amber" : "border-text-muted-steel/50 bg-surface-panel text-text-muted-steel"}`;
           const content = <>{s.label}<span className="opacity-70">{formatTime(s.startSec)}</span></>;
           return (
-            <div key={`chip-${i}`} className="absolute top-1 z-30 max-w-[calc(var(--w)-0.75rem)]" style={{ left: `calc(${Math.max(0, s.startSec / timelineEnd * 100)}% + 0.375rem)`, ["--w" as string]: `${Math.max(0, Math.min(timelineEnd, s.endSec) - Math.max(0, s.startSec)) / timelineEnd * 100}%` } as React.CSSProperties}>
+            <div key={`chip-${i}`} className="absolute top-1 z-30 max-w-[calc(var(--w)-0.75rem)]" style={{ left: `calc(${Math.max(0, s.startSec / timelineEnd * 100)}% + 0.375rem)`, ["--w" as string]: `${Math.max(0, Math.min(timelineEnd, s.endSec) - Math.max(0, s.startSec)) / timelineEnd * 100}%` } as CSSProperties}>
               {onRelabel ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
