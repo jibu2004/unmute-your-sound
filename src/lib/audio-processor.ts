@@ -145,6 +145,7 @@ export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<A
     }));
     let bpm: number | null = null, tempoConfidence: number | null = null, musicalKey: string | null = null, keyConfidence: number | null = null, mode: "major" | "minor" | null = null;
     let spectrum: AudioMetrics["spectrum"] = null;
+    let monoRef: Float32Array | null = null;
     let hook: { startSec: number; endSec: number; repetitionPct: number } | null = null;
     try {
       const mono = mixMono(channels);
@@ -154,7 +155,15 @@ export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<A
       if (key) { musicalKey = key.key; mode = key.mode; keyConfidence = Math.round(key.confidence * 100); }
       spectrum = spectralBands(mono, fs);
       hook = detectHookCandidate(mono, fs, levels, duration);
+      monoRef = mono;
     } catch { /* leave musical metrics null */ }
+    const labelled = labelArrangement(sections, duration, hook?.startSec, hook?.endSec).map(sec => {
+      let bands: { sub: number; bass: number; mid: number; high: number } | null = null;
+      try {
+        if (monoRef) { const b = spectralBands(monoRef.subarray(Math.floor(sec.startSec * fs), Math.floor(sec.endSec * fs)), fs); if (b) bands = { sub: b.subPct, bass: b.bassPct, mid: b.midPct, high: b.highPct }; }
+      } catch { bands = null; }
+      return { ...sec, bands };
+    });
     // Signal energy index: integrated loudness mapped -30..-6 LUFS -> 0..100 (measured, not AI).
     const energy = integratedLufs != null ? Math.max(0, Math.min(100, Math.round(((integratedLufs + 30) / 24) * 100))) : null;
     return {
@@ -163,7 +172,7 @@ export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<A
       samplePeakDbfs: round1(db(peak)), truePeakDbtp, integratedLufs, crestFactorDb, loudnessRangeLu, energyLiftSec,
       hookStartSec: hook?.startSec ?? null, hookEndSec: hook?.endSec ?? null, hookRepetitionPct: hook?.repetitionPct ?? null,
       loudnessImpression: "Not assessed", vocalPresence: ctx.vocalPresence ? `${ctx.vocalPresence} (artist-declared)` : "Not declared", instrumentation: [],
-      productionNotes: "BS.1770-4 loudness, 4x true peak, spectral-flux tempo, Krumhansl-Schmuckler key and FFT band balance, all measured in the browser.", sections,
+      productionNotes: "BS.1770-4 loudness, 4x true peak, spectral-flux tempo, Krumhansl-Schmuckler key and FFT band balance, all measured in the browser. Section names are estimated from level changes and the repeated hook window.", sections: labelled,
     };
   } finally { await context.close().catch(() => {}); }
 }
@@ -315,7 +324,7 @@ export function spectralBands(mono: Float32Array, fs: number) {
     for (let k = 1; k < mag.length; k++) {
       const freq = k * fs / size, p = mag[k] * mag[k];
       if (freq < 20) continue;
-      if (freq < 60) bands.sub += p; else if (freq < 250) bands.bass += p; else if (freq < 4000) bands.mid += p; else if (freq <= 20000) bands.high += p;
+      if (freq < 80) bands.sub += p; else if (freq < 250) bands.bass += p; else if (freq < 4000) bands.mid += p; else if (freq <= 20000) bands.high += p;
     }
   }
   const total = bands.sub + bands.bass + bands.mid + bands.high;

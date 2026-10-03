@@ -37,8 +37,37 @@ export type AudioMetrics = {
   vocalPresence: string;
   instrumentation: string[];
   productionNotes: string;
-  sections: { label: string; startSec: number; endSec: number; note: string }[];
+  sections: ArrangementSection[];
 };
+
+export type BandShare = { sub: number; bass: number; mid: number; high: number };
+export type ArrangementSection = { label: string; startSec: number; endSec: number; note: string; bands?: BandShare | null };
+
+const LABEL_RE = /^(Segment [1-8]|Intro|Verse [1-4]|Pre-Chorus|Chorus \/ Hook|Chorus [1-4]|Bridge|Breakdown|Outro)$/;
+
+/** Rule-based arrangement tags anchored to the measured hook window (estimates, not confirmed song parts). */
+export function labelArrangement<T extends { startSec: number; endSec: number; label: string; note: string }>(raw: T[], duration: number, hookStart: number | null | undefined, hookEnd: number | null | undefined): T[] {
+  let secs = [...raw].sort((a, b) => a.startSec - b.startSec);
+  if (hookStart != null && hookEnd != null && hookEnd > hookStart) {
+    const cuts = new Set<number>(secs.map(s => s.startSec));
+    for (const c of [hookStart, hookEnd]) if (c > 4 && c < duration - 4 && ![...cuts].some(x => Math.abs(x - c) < 4)) cuts.add(c);
+    const starts = [...cuts].sort((a, b) => a - b).slice(0, 8);
+    secs = starts.map((st, i) => ({ ...(secs.find(s => s.startSec <= st && s.endSec > st) ?? secs[0]), startSec: st, endSec: starts[i + 1] ?? duration }));
+  }
+  const hookLen = hookStart != null && hookEnd != null ? hookEnd - hookStart : 0;
+  const isHook = (s: T) => hookStart != null && hookEnd != null && (Math.min(s.endSec, hookEnd) - Math.max(s.startSec, hookStart)) >= Math.max(3, 0.5 * Math.min(hookLen, s.endSec - s.startSec));
+  let verse = 0, chorus = 0, sawChorus = false;
+  return secs.map((s, i) => {
+    const last = i === secs.length - 1 && secs.length > 2;
+    let label: string, note: string;
+    if (isHook(s)) { chorus++; sawChorus = true; label = chorus === 1 ? "Chorus / Hook" : `Chorus ${chorus}`; note = "Anchored to the most-repeated harmonic window (measured); musical role estimated."; }
+    else if (i === 0 && secs.length > 1) { label = "Intro"; note = "Opening section before the first level change (estimated role)."; }
+    else if (last) { label = "Outro"; note = "Closing section after the final level change (estimated role)."; }
+    else if (sawChorus && chorus >= 2 && verse >= 2) { label = "Bridge"; note = "Contrasting section after repeated choruses (estimated role)."; }
+    else { verse = Math.min(4, verse + 1); label = `Verse ${verse}`; note = "Section between level changes, outside the hook window (estimated role)."; }
+    return { ...s, label, note };
+  });
+}
 
 const optNum = (v: unknown, min: number, max: number) => {
   if (v === undefined || v === null) return null;
@@ -54,7 +83,7 @@ export function validateAudioMetrics(value: unknown): AudioMetrics {
     (m.musicalKey != null && (typeof m.musicalKey !== "string" || !/^[A-G]#? (major|minor)$/.test(m.musicalKey))) ||
     (m.mood != null && (typeof m.mood !== "string" || m.mood.length > 60)) ||
     !Array.isArray(m.sections) || m.sections.length < 1 || m.sections.length > 8 ||
-    m.sections.some(s => !s || typeof s.label !== "string" || !/^Segment [1-8]$/.test(s.label) || typeof s.note !== "string" || s.note.length > 250 || !Number.isFinite(s.startSec) || !Number.isFinite(s.endSec) || s.startSec < 0 || s.endSec <= s.startSec || s.endSec > (m.durationSeconds ?? 0) + 1)) {
+    m.sections.some(s => !s || typeof s.label !== "string" || !LABEL_RE.test(s.label) || typeof s.note !== "string" || s.note.length > 250 || !Number.isFinite(s.startSec) || !Number.isFinite(s.endSec) || s.startSec < 0 || s.endSec <= s.startSec || s.endSec > (m.durationSeconds ?? 0) + 1)) {
     throw new Error("Invalid audio measurements. Please process the track again.");
   }
   const duration = m.durationSeconds as number;
@@ -79,7 +108,15 @@ export function validateAudioMetrics(value: unknown): AudioMetrics {
     mood: m.mood ?? null, loudnessImpression: "Not assessed",
     vocalPresence: typeof m.vocalPresence === "string" && /^(Vocal|Instrumental) \(artist-declared\)$/.test(m.vocalPresence) ? m.vocalPresence : "Not declared",
     instrumentation: [],
-    productionNotes: "Browser-measured loudness, true peak, tempo, key and spectral balance; segment boundaries are level changes, not confirmed sections.",
-    sections: m.sections.map(s => ({ label: s.label, startSec: s.startSec, endSec: s.endSec, note: s.note })),
+    productionNotes: "Browser-measured loudness, true peak, tempo, key and spectral balance; section names are estimated from level changes and the repeated hook window.",
+    sections: m.sections.map(s => ({ label: s.label, startSec: s.startSec, endSec: s.endSec, note: s.note, bands: bandsOf(s.bands) })),
   };
+}
+
+function bandsOf(b: unknown): BandShare | null {
+  if (!b || typeof b !== "object") return null;
+  const o = b as Record<string, unknown>;
+  const v = (k: string) => (typeof o[k] === "number" && Number.isFinite(o[k]) && (o[k] as number) >= 0 && (o[k] as number) <= 100 ? (o[k] as number) : null);
+  const r = { sub: v("sub"), bass: v("bass"), mid: v("mid"), high: v("high") };
+  return Object.values(r).every(x => x !== null) ? (r as BandShare) : null;
 }
