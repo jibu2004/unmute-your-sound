@@ -10,7 +10,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { WaveformTimeline } from "@/components/ui/waveform-timeline";
 import { formatTime } from "@/components/TrackScrubber";
 import { StemMixer } from "@/components/StemMixer";
-import { ensureArrangement } from "@/lib/arrangement-fallback";
+import { barLength, ensureArrangement, refineBoundaries } from "@/lib/arrangement-fallback";
 
 type Props = {
   audio?: AudioMetrics | null;
@@ -35,14 +35,33 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
   const measured = audio?.source === "browser-dsp";
   const [audioEl, setAudioEl] = useState<HTMLAudioElement | null>(null);
   const attachPlayer = useCallback((el: HTMLAudioElement | null) => { player.current = el; setAudioEl(el); }, []);
-  const sections = useMemo(() => {
+  const [overrides, setOverrides] = useState<Record<number, number>>({});
+  const autoSections = useMemo(() => {
     const raw = (audio?.sections ?? [])
       .filter((s) => Number.isFinite(s.startSec) && Number.isFinite(s.endSec) && s.endSec > s.startSec)
       .sort((a, b) => a.startSec - b.startSec);
     const dur = Math.max(durationSeconds ?? 0, audio?.durationSeconds ?? 0, duration, ...raw.map((s) => s.endSec));
-    return ensureArrangement(raw, dur, audio?.hookStartSec, audio?.hookEndSec, audio?.bpm);
-  }, [audio, durationSeconds, duration]);
+    const fallback = raw.length < 3;
+    const arranged = ensureArrangement(raw, dur, audio?.hookStartSec, audio?.hookEndSec, audio?.bpm);
+    return fallback ? refineBoundaries(arranged, waveform, dur, audio?.bpm) : arranged;
+  }, [audio, durationSeconds, duration, waveform]);
+  const sections = useMemo(() => {
+    const starts = autoSections.map((s, i) => overrides[i] ?? s.startSec);
+    return autoSections.map((s, i) => ({ ...s, startSec: starts[i], endSec: starts[i + 1] ?? s.endSec }));
+  }, [autoSections, overrides]);
   const timelineEnd = Math.max(duration, durationSeconds ?? 0, ...sections.map((s) => s.endSec), 1);
+  const bar = barLength(audio?.bpm);
+  const moveBoundary = useCallback((index: number, sec: number | null, free = false) => {
+    setOverrides((prev) => {
+      const next = { ...prev };
+      if (sec == null) { delete next[index]; return next; }
+      const lo = (sections[index - 1]?.startSec ?? 0) + bar;
+      const hi = (sections[index + 1]?.startSec ?? timelineEnd) - bar;
+      const snapped = free ? sec : Math.round(sec / bar) * bar;
+      next[index] = Math.max(lo, Math.min(hi, snapped));
+      return next;
+    });
+  }, [sections, bar, timelineEnd]);
 
   useEffect(() => {
     let active = true;
@@ -219,7 +238,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
              <span className="text-text-lcd">{previewSection?.label ?? "Arrangement"}</span>
              <span className="text-accent-amber">{previewSection ? `${formatTime(previewSection.startSec)}–${formatTime(previewSection.endSec)}` : "Select a section"}</span>
            </div>
-            <WaveformTimeline waveform={waveform} sections={sections} time={time} timelineEnd={timelineEnd} activeIndex={activeIndex} onSelectSection={selectSection} onHoverSection={setHovered} />
+            <WaveformTimeline waveform={waveform} sections={sections} time={time} timelineEnd={timelineEnd} activeIndex={activeIndex} onSelectSection={selectSection} onHoverSection={setHovered} onMoveBoundary={moveBoundary} />
             <StemMixer audio={audioEl} playing={playing} />
         </div>
       </section>
