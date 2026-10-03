@@ -83,9 +83,10 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const breakdown: Win | null = useMemo(() => {
     if (!rms) return null;
     let best = -1, bestDrop = 3;
-    for (let x = Math.max(12, total * 0.5); x + 15 <= total; x += 0.5) {
+    // Skip the ending fade: the full 31 s arc plus a 10 s tail must fit, and the drop must follow a loud passage and keep a real vocal level.
+    for (let x = Math.max(12, total * 0.5); x + 41 <= total; x += 0.5) {
       const before = envMean(rms, x - 12, x), after = envMean(rms, x, x + 15);
-      if (before <= 0 || after <= 0) continue;
+      if (before <= 0 || after <= 0 || before < rms.mean || after < rms.mean * 0.35) continue;
       const drop = 20 * Math.log10(before / after);
       if (drop > bestDrop) { bestDrop = drop; best = x; }
     }
