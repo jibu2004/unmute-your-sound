@@ -10,3 +10,4 @@
 - Use the saved AI_API_KEY only in authenticated server handlers to call Gemini directly; validate Pit Wall fields before persisting them, and mark their scores and section timestamps as AI assessments, never DSP facts.
 - Extract browser peak, estimated loudness and level segments; send no raw audio to Gemini. New reports use validated signal-only observations and leave unmeasured musical or audience claims unavailable.
 - Measure tempo, key, true peak, spectral balance and loudness in the browser; mood is a transparent rule over measured mode/tempo/energy, so no musical fact comes from the AI.
+- Persist producer edits (section tags, hook archetype/windows, primary hook) in tracks.producer_edits via src/lib/producer-store.ts, mirrored in localStorage, because choices must survive reloads and devices.
