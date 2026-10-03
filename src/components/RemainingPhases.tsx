@@ -31,43 +31,107 @@ function SignalBar({ value, amber = false }: { value: number; amber?: boolean })
   return <div role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={score(value) == null ? undefined : Math.round(clamp(value))} aria-valuetext={scoreText(value)} className="h-1.5 w-full bg-surface-border"><div className={`h-full ${amber ? "bg-accent-amber" : "bg-accent-cyan"}`} style={{ width: `${clamp(value)}%` }} /></div>;
 }
 
+type Win = { start: number; end: number };
+const primaryKey = (id: string | null) => `unmute:primary-hook:${id ?? "local"}`;
+export function readPrimaryHook(trackId: string | null): (Win & { source: "A" | "B" }) | null {
+  if (typeof window === "undefined") return null;
+  try { const v = sessionStorage.getItem(primaryKey(trackId)); return v ? JSON.parse(v) : null; } catch { return null; }
+}
+
 export function HookPhase({ result, trackId, trackTitle, durationSeconds, measured = false }: { result: FullAnalysis; trackId: string | null; trackTitle: string; durationSeconds: number | null; measured?: boolean }) {
   const { hook } = result;
   const telemetry = result.telemetry;
-  const signalOnly = result.source === "signal-only";
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(trackId));
   const [expanded, setExpanded] = useState(false);
   const total = durationSeconds || Math.max(hook.endSec + 20, 120);
-  const [pin, setPin] = useState<{ start: number; end: number } | null>(null);
-  const start = pin?.start ?? hook.startSec;
-  const end = pin?.end ?? hook.endSec;
-  const pinned = pin !== null && (Math.abs(pin.start - hook.startSec) > 0.4 || Math.abs(pin.end - hook.endSec) > 0.4);
+  const candA: Win = { start: hook.startSec, end: hook.endSec };
+  const [candB, setCandB] = useState<Win>(candA);
+  const [active, setActive] = useState<"A" | "B">("A");
+  const [primary, setPrimary] = useState<(Win & { source: "A" | "B" }) | null>(null);
+  const [rms, setRms] = useState<{ env: Float32Array; rate: number; mean: number } | null>(null);
+
+  useEffect(() => { const p = readPrimaryHook(trackId); if (p) { setPrimary(p); if (p.source === "B") setCandB({ start: p.start, end: p.end }); } }, [trackId]);
+  useEffect(() => {
+    if (!trackId) { setLoading(false); return; }
+    let cancelled = false;
+    setLoading(true);
+    getTrackAudioUrl({ data: { trackId } }).then(s => { if (!cancelled) setAudioUrl(s.url); }).catch(() => {}).finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [trackId]);
+  // Measured energy: decode the recording once and build a 10 Hz RMS envelope.
+  useEffect(() => {
+    if (!audioUrl) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const buf = await (await fetch(audioUrl)).arrayBuffer();
+        const ctx = new OfflineAudioContext(1, 1, 44100);
+        const audio = await ctx.decodeAudioData(buf);
+        const ch = audio.getChannelData(0); const hop = Math.floor(audio.sampleRate / 10);
+        const env = new Float32Array(Math.floor(ch.length / hop)); let sum = 0;
+        for (let i = 0; i < env.length; i++) { let s = 0; for (let j = i * hop; j < (i + 1) * hop; j++) s += ch[j] * ch[j]; env[i] = Math.sqrt(s / hop); sum += env[i]; }
+        if (!cancelled) setRms({ env, rate: 10, mean: sum / Math.max(1, env.length) });
+      } catch { /* energy readout stays blank */ }
+    })();
+    return () => { cancelled = true; };
+  }, [audioUrl]);
+
+  const win = active === "A" ? candA : candB;
+  const { start, end } = win;
   const length = Math.max(0, end - start);
-  // Local pacing readouts computed from the pinned timestamps (arithmetic, not AI).
-  const pacing = start <= 15 ? "Instant — hook lands inside the first 15 s" : start <= 30 ? "Fast — inside the 30 s skip window" : start <= 60 ? "Moderate — after the 30 s skip window" : "Late — listeners may skip before it arrives";
-  const clipFit = length >= 7 && length <= 30 ? "Fits short-form clip length (7–30 s)" : length < 7 ? "Too short for a standalone clip" : "Longer than a typical short-form clip";
-  const setStart = (v: number) => setPin({ start: Math.min(v, end - 3), end });
-  const setEnd = (v: number) => setPin({ start, end: Math.max(v, start + 3) });
+  const pacing = start <= 15 ? "Instant — lands inside the first 15 s" : start <= 30 ? "Fast — inside the 30 s skip window" : start <= 60 ? "Moderate — after the 30 s skip window" : "Late — listeners may skip before it arrives";
+  const fit15 = length <= 15 ? "Fits a 15 s clip" : `Needs trimming by ${Math.round(length - 15)} s`;
+  const fit30 = length <= 30 ? (length >= 7 ? "Fits a 30 s clip" : "Too short to carry 30 s") : `Needs trimming by ${Math.round(length - 30)} s`;
+  const energyOf = (w: Win) => {
+    if (!rms || rms.mean <= 0) return null;
+    const a = Math.floor(w.start * rms.rate), b = Math.min(rms.env.length, Math.ceil(w.end * rms.rate));
+    if (b <= a) return null; let s = 0; for (let i = a; i < b; i++) s += rms.env[i];
+    return 20 * Math.log10((s / (b - a)) / rms.mean);
+  };
+  const energy = energyOf(win);
+  const energyText = energy == null ? "--" : `${energy >= 0 ? "+" : ""}${energy.toFixed(1)} dB`;
+  const isPrimary = primary != null && Math.abs(primary.start - start) < 0.3 && Math.abs(primary.end - end) < 0.3;
+  const setBStart = (v: number) => { setActive("B"); setCandB(b => ({ start: Math.min(v, b.end - 3), end: b.end })); };
+  const setBEnd = (v: number) => { setActive("B"); setCandB(b => ({ start: b.start, end: Math.max(v, b.start + 3) })); };
+  const commit = () => {
+    const p = { start, end, source: active };
+    setPrimary(p);
+    try { sessionStorage.setItem(primaryKey(trackId), JSON.stringify(p)); } catch { /* ignore */ }
+    window.dispatchEvent(new CustomEvent("unmute:primary-hook", { detail: { trackId, ...p } }));
+  };
+  const toggle = (k: "A" | "B", label: string) => <button type="button" aria-pressed={active === k} onClick={() => setActive(k)}
+    className={`flex-1 border px-3 py-3 text-left font-mono text-[11px] uppercase transition-colors ${active === k ? "border-accent-cyan bg-accent-cyan/10 text-accent-cyan" : "border-surface-border bg-surface-panel text-text-muted-steel hover:text-text-lcd"}`}>
+    <span className="flex items-center gap-2"><Headphones className="h-3.5 w-3.5" />Audition {k} · {label}</span>
+    <span className="mt-1 block text-[10px] text-text-muted-steel">{formatTime(k === "A" ? candA.start : candB.start)}–{formatTime(k === "A" ? candA.end : candB.end)}{primary?.source === k ? " · primary" : ""}</span></button>;
+
   return <PhaseFrame number="02" name="Hook Analysis">
-    <DiagnosticCard label="UNMUTE / HOOK MONITOR" status={pinned ? "PRODUCER PIN" : "AUDIO / LIVE"} primaryLabel="Track transport" secondaryLabel="Hook interpretation"
-      primary={<><p className="mb-4 font-mono text-xs uppercase text-text-muted-steel">Full recording / {pinned ? "producer-pinned" : "detected"} hook window</p><TrackScrubber audioUrl={audioUrl} loading={loading} hookStart={start} hookEnd={end} fallbackDuration={total} seedLabel={trackTitle + hook.hookLine} emptyMessage="Audio is unavailable for this recording." />
+    <DiagnosticCard label="UNMUTE / HOOK A/B AUDITION" status={`AUDITIONING ${active}`} primaryLabel="Track transport" secondaryLabel="Candidate readout"
+      primary={<><div className="mb-4 flex flex-col gap-2 sm:flex-row">{toggle("A", "AI Detected")}{toggle("B", "Producer Custom")}</div>
+        <TrackScrubber key={active} audioUrl={audioUrl} loading={loading} hookStart={start} hookEnd={end} fallbackDuration={total} seedLabel={trackTitle + hook.hookLine} emptyMessage="Audio is unavailable for this recording." />
         <div className="mt-6 border border-surface-border bg-surface-panel p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Pin the hook</p>{pinned && <Button size="sm" variant="ghost" onClick={() => setPin(null)}>Reset to detected</Button>}</div>
-          <label className="mt-4 block font-mono text-[10px] uppercase text-text-muted-steel">Start · {formatTime(start)}
-            <input type="range" min={0} max={Math.max(1, total - 3)} step={0.5} value={start} onChange={e => setStart(Number(e.target.value))} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label="Hook start" /></label>
-          <label className="mt-3 block font-mono text-[10px] uppercase text-text-muted-steel">End · {formatTime(end)}
-            <input type="range" min={3} max={total} step={0.5} value={end} onChange={e => setEnd(Number(e.target.value))} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label="Hook end" /></label>
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate B window</p><Button size="sm" variant="ghost" onClick={() => setCandB(candA)}>Copy A</Button></div>
+          <label className="mt-4 block font-mono text-[10px] uppercase text-text-muted-steel">Start · {formatTime(candB.start)}
+            <input type="range" min={0} max={Math.max(1, total - 3)} step={0.5} value={candB.start} onChange={e => setBStart(Number(e.target.value))} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label="Candidate B start" /></label>
+          <label className="mt-3 block font-mono text-[10px] uppercase text-text-muted-steel">End · {formatTime(candB.end)}
+            <input type="range" min={3} max={total} step={0.5} value={candB.end} onChange={e => setBEnd(Number(e.target.value))} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label="Candidate B end" /></label>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button onClick={commit} disabled={isPrimary}>{isPrimary ? <><Check className="h-4 w-4" /> Primary Hook Active</> : <>Set {active} as Primary Hook</>}</Button>
+          {primary && <StatusPill tone="amber">PRIMARY / {primary.source} · {formatTime(primary.start)}–{formatTime(primary.end)}</StatusPill>}
         </div></>}
-      secondary={<><StatusPill tone="amber">{pinned ? "PINNED" : "HOOK"} / {formatTime(start)}–{formatTime(end)}</StatusPill>
-        <Readout label="Hook arrival · from pin" value={formatTime(start)} /><p className="text-xs text-text-muted-steel">{pacing}</p>
-        <Readout label="Hook length · from pin" value={`${Math.round(length)} s`} /><p className="text-xs text-text-muted-steel">{clipFit}</p>
-        <Readout label="Release readiness · AI assessment" value={telemetry?.release_score != null ? `${Math.round(telemetry.release_score)} / 100` : "Not assessed"} />{telemetry?.release_score != null && <div role="meter" aria-label="AI release readiness" aria-valuemin={0} aria-valuemax={100} aria-valuenow={telemetry.release_score} className="h-1.5 bg-surface-border"><div className="h-full bg-accent-cyan" style={{ width: `${telemetry.release_score}%` }} /></div>}
-        <Readout label={`Hook potential · AI estimate${pinned ? " (for detected window)" : ""}`} value={scoreText(hook.hookScore)} /><SignalBar value={hook.hookScore} amber />
-        <Readout label="Replay potential · AI estimate" value={scoreText(hook.replayPotential)} /><SignalBar value={hook.replayPotential} />
-        <p className="mt-6 font-mono text-[10px] uppercase text-text-muted-steel">Hook line</p><p className="mt-2 text-sm leading-relaxed text-text-lcd">{pinned ? `Producer-pinned window ${formatTime(start)}–${formatTime(end)}. Re-run analysis to have the AI score this exact window.` : hook.hookLine}</p>{telemetry && <div className="mt-5 border-t border-surface-border pt-4"><StatusPill tone="amber">{measured ? "LEVEL SEGMENT" : "ARRANGEMENT"} / {telemetry.critical_flag.timestamp}</StatusPill><p className="mt-3 text-sm text-text-lcd">{telemetry.critical_flag.headline}</p><p className="mt-2 text-sm text-text-muted-steel">{telemetry.critical_flag.tactical_action}</p></div>}</>}
+      secondary={<><StatusPill tone="cyan">AUDITIONING {active}</StatusPill>
+        <Readout label="Arrival · measured from window" value={formatTime(start)} /><p className="text-xs text-text-muted-steel">{pacing}</p>
+        <Readout label="Length" value={`${Math.round(length)} s`} />
+        <Readout label="TikTok / Reels 15 s" value={fit15} />
+        <Readout label="TikTok / Reels 30 s" value={fit30} />
+        <Readout label="Energy vs track average · measured" value={energyText} />
+        {active === "A" ? <><Readout label="Hook potential · AI estimate" value={scoreText(hook.hookScore)} /><SignalBar value={hook.hookScore} amber />
+          <Readout label="Replay potential · AI estimate" value={scoreText(hook.replayPotential)} /><SignalBar value={hook.replayPotential} /></>
+          : <p className="mt-3 text-xs text-text-muted-steel">AI scores apply to Candidate A only. Re-run analysis to score a custom window.</p>}
+        {telemetry && <div className="mt-5 border-t border-surface-border pt-4"><StatusPill tone="amber">{measured ? "LEVEL SEGMENT" : "ARRANGEMENT"} / {telemetry.critical_flag.timestamp}</StatusPill><p className="mt-3 text-sm text-text-lcd">{telemetry.critical_flag.headline}</p><p className="mt-2 text-sm text-text-muted-steel">{telemetry.critical_flag.tactical_action}</p></div>}</>}
     />
-     <FindingReveal category={`${pinned ? "PRODUCER PIN" : "HOOK CANDIDATE"} / ${formatTime(start)}–${formatTime(end)}`} takeaway={pinned ? pacing : hook.hookLine || "Listen to the highlighted window."} explanation={`${hook.reason} New reports pick the default window by finding the section whose harmony (chroma) repeats most strongly later in the song, weighted by sustained energy — usually the chorus. Arrival and length readouts are calculated from the window shown; hook and replay scores are AI assessments of the detected window, not listener measurements.${signalOnly ? "" : ""}`} expanded={expanded} onExpandedChange={setExpanded} />
+    <FindingReveal category={`CANDIDATE ${active} / ${formatTime(start)}–${formatTime(end)}`} takeaway={active === "A" ? hook.hookLine || pacing : pacing} explanation={`${hook.reason} Candidate A is the section whose harmony repeats most strongly later in the song, weighted by sustained energy. Arrival, length, clip fit and energy are calculated in your browser from the window shown; hook and replay scores are AI assessments of Candidate A, not listener data.`} expanded={expanded} onExpandedChange={setExpanded} />
   </PhaseFrame>;
 }
 
