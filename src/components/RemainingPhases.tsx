@@ -195,7 +195,14 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const total = durationSeconds || Math.max(hook.endSec + 20, 120);
   const [rms, setRms] = useState<Env | null>(null);
   const [secs, setSecs] = useState<Sec[]>([]);
-  useEffect(() => { setSecs(readSections(trackId)); }, [trackId]);
+  const [rev, setRev] = useState(0);
+  useEffect(() => { hydrateProducerEdits(trackId); return onProducerEdits(trackId, () => setRev(r => r + 1)); }, [trackId]);
+  useEffect(() => {
+    setSecs(readSections(trackId));
+    const on = (e: Event) => { if ((e as CustomEvent).detail?.trackId === trackId) setSecs(readSections(trackId)); };
+    window.addEventListener("unmute:sections", on);
+    return () => window.removeEventListener("unmute:sections", on);
+  }, [trackId, rev]);
   const chorus: Win = useMemo(() => {
     const len = Math.max(3, hook.endSec - hook.startSec);
     if (!rms) return { start: hook.startSec, end: hook.endSec };
@@ -218,7 +225,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
     const p = readPrimaryHook(trackId);
     if (p) { setPrimary(p); if (p.archetype) { setArchetype(p.archetype); if (p.source === "B") loaded[p.archetype] = { ...loaded[p.archetype], b: { start: p.start, end: p.end } }; } }
     setMem(loaded);
-  }, [trackId]);
+  }, [trackId, rev]);
   useEffect(() => { if (archetype === null && rms) setArchetype(autoArchetype(rms, total, chorus, secs)); }, [archetype, rms, total, chorus, secs]);
   const kind: Archetype = archetype ?? "chorus";
   const meta = archOf(kind);
@@ -349,9 +356,21 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
 type AnchorKind = "audience" | "platforms" | "improvements" | "consistency";
 function HookAnchor({ trackId, kind }: { trackId?: string | null; kind: AnchorKind }) {
   const p = usePrimaryHook(trackId ?? null);
+  const [secs, setSecs] = useState<Sec[]>([]);
+  useEffect(() => {
+    hydrateProducerEdits(trackId ?? null);
+    const load = () => setSecs(readSections(trackId ?? null));
+    load();
+    const on = (e: Event) => { if ((e as CustomEvent).detail?.trackId === (trackId ?? null)) load(); };
+    window.addEventListener("unmute:sections", on);
+    const off = onProducerEdits(trackId ?? null, load);
+    return () => { window.removeEventListener("unmute:sections", on); off(); };
+  }, [trackId]);
   if (!p) return <p className="mb-4 border border-surface-border p-3 font-mono text-[10px] uppercase text-text-muted-steel">No primary hook confirmed yet · set one in Phase 2 to anchor this advice</p>;
   const arc = p.arc ?? { start: p.start, end: p.end };
   const t = formatTime(arc.start), te = formatTime(arc.end), cut = `${formatTime(arc.start)}–${formatTime(Math.min(arc.end, arc.start + 15))}`;
+  const inSec = secs.find(s => arc.start >= s.startSec - 0.5 && arc.start < s.endSec);
+  const prevSec = inSec ? secs[secs.indexOf(inSec) - 1] : undefined;
   const kindA: Archetype = p.archetype ?? (p.mode === "single" ? "breakdown" : "chorus");
   const moment = { drop: "the build-up into the drop", climax: "the instrumental climax", chorus: "the chorus hook", breakdown: "the breakdown payoff" }[kindA];
   const text: Record<AnchorKind, string> = {
