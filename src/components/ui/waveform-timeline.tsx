@@ -25,10 +25,12 @@ type WaveformTimelineProps = {
   onSelectSection: (index: number) => void;
   onHoverSection: (index: number | null) => void;
   emptyMessage?: ReactNode;
+  /** Drag a boundary; sec=null resets it; free=true skips bar snapping. */
+  onMoveBoundary?: (index: number, sec: number | null, free?: boolean) => void;
 };
 
 /** Playback texture from decoded audio; marker positions come from supplied section timestamps. */
-export function WaveformTimeline({ waveform, sections, time, timelineEnd, activeIndex, onSelectSection, onHoverSection, emptyMessage = "No arrangement sections were returned for this track." }: WaveformTimelineProps) {
+export function WaveformTimeline({ waveform, sections, time, timelineEnd, activeIndex, onSelectSection, onHoverSection, onMoveBoundary, emptyMessage = "No arrangement sections were returned for this track." }: WaveformTimelineProps) {
   return (
     <>
       <div className="relative h-6 border-b border-surface-border font-mono text-[10px] tabular-nums text-text-muted-steel">
@@ -52,6 +54,24 @@ export function WaveformTimeline({ waveform, sections, time, timelineEnd, active
           </Button>
           );
         })}
+        {onMoveBoundary && sections.map((s, i) => i === 0 ? null : (
+          <div key={`h-${i}`} role="slider" tabIndex={0} aria-label={`Move start of ${s.label}`} aria-valuemin={0} aria-valuemax={Math.round(timelineEnd)} aria-valuenow={Math.round(s.startSec)}
+            title={`Drag to move ${s.label} start (snaps to bars, hold Shift for free). Double-click to reset.`}
+            className="absolute inset-y-0 z-20 w-3 -translate-x-1/2 cursor-col-resize touch-none hover:bg-accent-cyan/30 focus-visible:bg-accent-cyan/40 focus-visible:outline-none"
+            style={{ left: `${s.startSec / timelineEnd * 100}%` }}
+            onDoubleClick={() => onMoveBoundary(i, null)}
+            onKeyDown={(e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); onMoveBoundary(i, s.startSec + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 0.1 : 2.5)); } }}
+            onPointerDown={(e) => {
+              e.preventDefault(); e.stopPropagation();
+              const rect = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
+              const el = e.currentTarget; el.setPointerCapture(e.pointerId);
+              const move = (ev: PointerEvent) => onMoveBoundary(i, Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)) * timelineEnd, ev.shiftKey);
+              const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); };
+              el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
+            }}>
+            <span aria-hidden="true" className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-text-lcd" />
+          </div>
+        ))}
         <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-accent-cyan" style={{ left: `${Math.min(100, time / timelineEnd * 100)}%` }} />
         {sections.length === 0 && <div className="flex h-full items-center px-4 text-xs text-text-muted-steel">{emptyMessage}</div>}
       </div>

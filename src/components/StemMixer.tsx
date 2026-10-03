@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 const STEMS = [
-  { key: "vocals", name: "Vocals / Lead", detail: "Mid · 300 Hz–3.8 kHz" },
-  { key: "drums", name: "Drums / Punch", detail: "60–250 Hz punch" },
-  { key: "bass", name: "Bass / Sub", detail: "20–120 Hz" },
-  { key: "inst", name: "Instruments / Air", detail: "Side + >3.5 kHz" },
+  { key: "vocals", name: "Vocals / Mid", detail: "1.2–4.5 kHz · LR4" },
+  { key: "drums", name: "Drums / Punch", detail: "100 Hz–1.2 kHz · LR4" },
+  { key: "bass", name: "Bass / Sub", detail: "< 100 Hz · LR4" },
+  { key: "inst", name: "Instruments / Air", detail: "> 4.5 kHz · LR4" },
 ] as const;
 
 type Graph = { ctx: AudioContext; gains: GainNode[]; analysers: AnalyserNode[] };
@@ -16,27 +16,24 @@ function build(el: HTMLAudioElement): Graph {
   const existing = graphs.get(el);
   if (existing) return existing;
   const ctx = new AudioContext();
+  // The source feeds ONLY the crossover filters — never the destination directly.
   const src = ctx.createMediaElementSource(el);
-  const split = ctx.createChannelSplitter(2);
-  src.connect(split);
-  const mid = ctx.createGain(), side = ctx.createGain();
-  const lm = ctx.createGain(); lm.gain.value = 0.5; const rm = ctx.createGain(); rm.gain.value = 0.5;
-  const ls = ctx.createGain(); ls.gain.value = 0.5; const rs = ctx.createGain(); rs.gain.value = -0.5;
-  split.connect(lm, 0); split.connect(rm, 1); lm.connect(mid); rm.connect(mid);
-  split.connect(ls, 0); split.connect(rs, 1); ls.connect(side); rs.connect(side);
-  const f = (type: BiquadFilterType, freq: number, input: AudioNode) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = freq; input.connect(b); return b; };
-  const vocals = f("lowpass", 3800, f("highpass", 300, mid));
-  const drums = f("lowpass", 250, f("highpass", 60, mid));
-  const bass = f("lowpass", 120, mid);
-  // Instruments: side difference kept stereo (+L / -R) plus top-end shimmer.
-  const inst = ctx.createGain();
-  const sideInv = ctx.createGain(); sideInv.gain.value = -1; side.connect(sideInv);
-  const merge = ctx.createChannelMerger(2); side.connect(merge, 0, 0); sideInv.connect(merge, 0, 1); merge.connect(inst);
-  f("highpass", 3500, mid).connect(inst);
+  // 4th-order Linkwitz-Riley = two cascaded Butterworth biquads (Q 0.707), -24 dB/oct.
+  const lr4 = (type: "lowpass" | "highpass", freq: number, input: AudioNode): AudioNode => {
+    let node: AudioNode = input;
+    for (let k = 0; k < 2; k++) { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = freq; b.Q.value = Math.SQRT1_2; node.connect(b); node = b; }
+    return node;
+  };
+  const bass = lr4("lowpass", 100, src);
+  const drums = lr4("lowpass", 1200, lr4("highpass", 100, src));
+  const vocals = lr4("lowpass", 4500, lr4("highpass", 1200, src));
+  const inst = lr4("highpass", 4500, src);
+  const master = ctx.createGain();
+  master.connect(ctx.destination);
   const gains: GainNode[] = [], analysers: AnalyserNode[] = [];
   for (const node of [vocals, drums, bass, inst]) {
     const g = ctx.createGain(); const a = ctx.createAnalyser(); a.fftSize = 512;
-    node.connect(g); g.connect(a); g.connect(ctx.destination);
+    node.connect(g); g.connect(a); g.connect(master);
     gains.push(g); analysers.push(a);
   }
   const graph = { ctx, gains, analysers };
@@ -63,9 +60,12 @@ export function StemMixer({ audio, playing }: { audio: HTMLAudioElement | null; 
   useEffect(() => {
     const g = graph.current; if (!g) return;
     const anySolo = solo.some(Boolean);
+    const now = g.ctx.currentTime;
     g.gains.forEach((node, i) => {
       const on = !mute[i] && (!anySolo || solo[i]);
-      node.gain.setTargetAtTime(on ? levels[i] / 100 : 0, g.ctx.currentTime, 0.02);
+      node.gain.cancelScheduledValues(now);
+      if (on) node.gain.setTargetAtTime(levels[i] / 100, now, 0.01);
+      else node.gain.setValueAtTime(0, now); // hard silence
     });
   }, [levels, mute, solo, audio]);
 
@@ -88,7 +88,7 @@ export function StemMixer({ audio, playing }: { audio: HTMLAudioElement | null; 
     <section aria-label="Stem mixer" className="mt-6 border-t border-surface-border pt-5">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
         <h4 className="font-mono text-xs uppercase text-text-lcd">Stem mixer · live</h4>
-        <span className="font-mono text-[10px] uppercase text-text-muted-steel">Filter + mid/side split in real time · approximate, not neural stems</span>
+        <span className="font-mono text-[10px] uppercase text-text-muted-steel">24 dB/oct crossover · muted channels fully silent · frequency split, not neural stems</span>
       </div>
       {error && <p role="alert" className="mb-3 text-xs text-accent-amber">{error}</p>}
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-surface-border bg-surface-border md:grid-cols-4">
