@@ -246,8 +246,17 @@ export function detectTempo(mono: Float32Array, fs: number): { bpm: number; conf
   const prior = (b: number) => Math.exp(-0.5 * Math.pow(Math.log2(b / 110) / 1.6, 2));
   scores.sort((a, b) => b.s * prior(b.bpm) - a.s * prior(a.bpm));
   let pick = scores[0];
-  const dbl = scores.find(s => Math.abs(s.bpm - pick.bpm * 2) <= 1);
-  if (dbl && dbl.s >= pick.s * 0.8) pick = dbl;
+  // If the midpoints between picked beats carry real onsets, the true pulse is twice as fast.
+  const midRatio = (bpm: number) => {
+    const period = 60 * frameRate / bpm; let best = { on: 0, mid: 0 };
+    for (let p = 0; p < Math.floor(period); p++) {
+      let on = 0, mid = 0, n = 0;
+      for (let t = p; t < frames; t += period) { on += onset[Math.round(t)] ?? 0; mid += onset[Math.round(t + period / 2)] ?? 0; n++; }
+      if (n && on / n > best.on) best = { on: on / n, mid: mid / n };
+    }
+    return best.on ? best.mid / best.on : 0;
+  };
+  if (pick.bpm * 2 <= 180 && midRatio(pick.bpm) >= 0.5) pick = { bpm: pick.bpm * 2, s: comb(pick.bpm * 2) };
   // Fine refinement ±1 BPM at 0.1 resolution.
   let fine = pick;
   for (let b = pick.bpm - 1; b <= pick.bpm + 1; b += 0.1) { const s = comb(b); if (s > fine.s) fine = { bpm: b, s }; }
