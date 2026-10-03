@@ -51,6 +51,12 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
     const starts = autoSections.map((s, i) => overrides[i] ?? s.startSec);
     return autoSections.map((s, i) => ({ ...s, label: labelOverrides[i] ?? s.label, startSec: starts[i], endSec: starts[i + 1] ?? s.endSec }));
   }, [autoSections, overrides, labelOverrides]);
+  // Share the tagged arrangement with Phase 2 hook archetypes (session only).
+  useEffect(() => {
+    if (!sections.length) return;
+    const payload = sections.map((s) => ({ label: s.label, startSec: s.startSec, endSec: s.endSec }));
+    try { sessionStorage.setItem(`unmute:sections:${trackId ?? "local"}`, JSON.stringify(payload)); } catch { /* ignore */ }
+  }, [sections, trackId]);
   const timelineEnd = Math.max(duration, durationSeconds ?? 0, ...sections.map((s) => s.endSec), 1);
   const bar = barLength(audio?.bpm);
   const moveBoundary = useCallback((index: number, sec: number | null, free = false) => {
