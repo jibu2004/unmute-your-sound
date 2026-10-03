@@ -236,12 +236,38 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   </PhaseFrame>;
 }
 
-export function AudiencePhase({ result }: { result: FullAnalysis }) {
+type AnchorKind = "audience" | "platforms" | "improvements" | "consistency";
+function HookAnchor({ trackId, kind }: { trackId?: string | null; kind: AnchorKind }) {
+  const p = usePrimaryHook(trackId ?? null);
+  if (!p) return <p className="mb-4 border border-surface-border p-3 font-mono text-[10px] uppercase text-text-muted-steel">No primary hook confirmed yet · set one in Phase 2 to anchor this advice</p>;
+  const arc = p.arc ?? { start: p.start, end: p.end };
+  const t = formatTime(arc.start), te = formatTime(arc.end), cut = `${formatTime(arc.start)}–${formatTime(Math.min(arc.end, arc.start + 15))}`;
+  const single = p.mode === "single";
+  const text: Record<AnchorKind, string> = single ? {
+    audience: `Retention plan: everything before ${t} must keep listeners in the track long enough to reach the breakdown payoff (${t}–${te}). Use the intro and verses to build anticipation; listeners who arrive via the short clip already know the payoff and will wait for it.`,
+    platforms: `Short-form: post the ${cut} vocal-drop cut on TikTok / Reels / Shorts. Streaming: pitch the full arc ${t}–${te} as the climax, and consider a radio/edit version that reaches ${t} sooner.`,
+    improvements: `Mix focus at ${t}: make the instrument drop clean and abrupt, keep the lead vocal dry and forward, automate reverb/delay throws on the chant tails, and check the vocal level against the dense section before it so the drop feels like contrast, not a level dip.`,
+    consistency: `Release strategy: tease the ${cut} cut before release, lead every promo asset with the ${t} vocal moment, and caption around "wait for ${t}" to pull short-form listeners into the full track.`,
+  } : {
+    audience: `Retention plan anchored to the primary hook at ${t}–${te}: make sure listeners reach it before the 30 s skip window where possible.`,
+    platforms: `Use ${cut} as the short-form clip and the full ${t}–${te} window for streaming previews.`,
+    improvements: `Prioritise mix decisions around ${t}–${te}: this is the moment the track is judged on.`,
+    consistency: `Build teasers and promo assets around the ${t}–${te} hook.`,
+  };
+  return <div className="mb-4 border border-accent-amber/40 bg-surface-panel p-4">
+    <StatusPill tone="amber">{single ? "ANCHORED / BREAKDOWN VOCAL PAYOFF" : "ANCHORED / PRIMARY HOOK"} · {t}–{te}</StatusPill>
+    <p className="mt-3 text-sm leading-relaxed text-text-lcd">{text[kind]}</p>
+    <p className="mt-2 text-[11px] text-text-muted-steel">Guidance follows the hook you confirmed in Phase 2; it is advice, not measured listener data.</p>
+  </div>;
+}
+
+export function AudiencePhase({ result, trackId }: { result: FullAnalysis; trackId?: string | null }) {
   const { audience } = result;
   const [selected, setSelected] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const cluster = audience.clusters[selected];
   return <PhaseFrame number="03" name="Audience Analysis">
+    <HookAnchor trackId={trackId} kind="audience" />
     <DiagnosticCard label="UNMUTE / LISTENER MAP" status="PREDICTIVE" primaryLabel="Listener clusters" secondaryLabel="Selected listener profile"
       primary={<><p className="mb-5 font-mono text-xs uppercase text-text-muted-steel">Listener affinities / AI estimates</p><div className="space-y-2">{audience.clusters.map((item, i) => <Button key={`${item.name}-${i}`} type="button" variant="ghost" aria-pressed={selected === i} onClick={() => { setSelected(i); setExpanded(false); }} className={`h-auto w-full flex-col items-stretch gap-3 rounded-sm border p-4 text-left hover:bg-surface-border ${selected === i ? "border-accent-cyan bg-accent-cyan/5" : "border-surface-border"}`}><span className="flex w-full items-center justify-between gap-3 text-text-lcd"><span className="min-w-0 whitespace-normal text-sm">{item.name}</span><span className="shrink-0 font-mono text-xs text-text-muted-steel">{scoreText(item.affinity)}</span></span><SignalBar value={item.affinity} amber={selected === i} /></Button>)}</div>{!audience.clusters.length && <p className="text-sm text-text-muted-steel">No listener clusters in this report.</p>}</>}
       secondary={<><StatusPill>AI PREDICTION / NOT AUDIENCE DATA</StatusPill><Readout label="Selected listener" value={cluster?.name || audience.primaryListener || "--"} /><Readout label="Listening setting · AI suggestion" value={cluster?.ageRange || "--"} /><Readout label="Engagement estimate" value={scoreText(audience.engagementPrediction)} /><SignalBar value={audience.engagementPrediction} /><p className="mt-5 text-sm leading-relaxed text-text-muted-steel">{cluster?.description || audience.primaryListener}</p></>}
@@ -250,13 +276,14 @@ export function AudiencePhase({ result }: { result: FullAnalysis }) {
   </PhaseFrame>;
 }
 
-export function PlatformsPhase({ result }: { result: FullAnalysis }) {
+export function PlatformsPhase({ result, trackId }: { result: FullAnalysis; trackId?: string | null }) {
   const { platforms } = result;
   const sorted = platforms.fits.every((fit) => score(fit.score) != null) ? [...platforms.fits].sort((a, b) => b.score - a.score) : [...platforms.fits];
   const [selected, setSelected] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const fit = sorted[selected];
   return <PhaseFrame number="04" name="Platform Fit">
+    <HookAnchor trackId={trackId} kind="platforms" />
     <DiagnosticCard label="UNMUTE / DISTRIBUTION ROUTER" status="PREDICTIVE" primaryLabel="Platform ranking" secondaryLabel="Platform readout"
       primary={<><p className="mb-5 font-mono text-xs uppercase text-text-muted-steel">Platform fit / AI assessment</p><div className="space-y-2">{sorted.map((item, i) => <Button key={item.platform} type="button" variant="ghost" aria-pressed={selected === i} onClick={() => { setSelected(i); setExpanded(false); }} className={`h-auto w-full flex-col items-stretch gap-3 rounded-sm border p-4 text-left hover:bg-surface-border ${selected === i ? "border-accent-cyan bg-accent-cyan/5" : "border-surface-border"}`}><span className="flex w-full justify-between gap-3 text-sm text-text-lcd"><span className="min-w-0 whitespace-normal break-words">{item.platform}</span><span className="shrink-0 font-mono text-text-muted-steel">{scoreText(item.score)}</span></span><SignalBar value={item.score} amber={selected === i} /></Button>)}</div>{!sorted.length && <p className="text-sm text-text-muted-steel">No platform fits in this report.</p>}</>}
        secondary={<><StatusPill>AI ESTIMATE / NOT REACH DATA</StatusPill><Readout label="Selected platform" value={fit?.platform || platforms.bestPlatform || "--"} /><Readout label="Fit score · AI estimate" value={fit ? scoreText(fit.score) : "--"} /><p className="mt-5 text-sm leading-relaxed text-text-lcd">{fit?.reason || platforms.releaseStrategy}</p>{result.telemetry && <div className="mt-5 border-t border-surface-border pt-4"><Readout label={`Suggested release / ${result.telemetry.platform_fit.platform}`} value={result.telemetry.platform_fit.hook_window} /><p className="mt-2 text-sm text-text-muted-steel">{result.telemetry.platform_fit.rationale}</p></div>}<p className="mt-5 border-t border-surface-border pt-4 text-xs text-text-muted-steel">Release approach: {platforms.releaseStrategy}</p></>}
@@ -265,12 +292,13 @@ export function PlatformsPhase({ result }: { result: FullAnalysis }) {
   </PhaseFrame>;
 }
 
-export function ImprovementsPhase({ result }: { result: FullAnalysis }) {
+export function ImprovementsPhase({ result, trackId }: { result: FullAnalysis; trackId?: string | null }) {
   const [selected, setSelected] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [reviewed, setReviewed] = useState<number[]>([]);
   const item = result.improvements[selected];
   return <PhaseFrame number="05" name="Track Improvements">
+    <HookAnchor trackId={trackId} kind="improvements" />
     <DiagnosticCard label="UNMUTE / PRODUCTION QUEUE" status="REVIEW" primaryLabel="Production suggestions" secondaryLabel="Selected action"
       primary={<><p className="mb-5 font-mono text-xs uppercase text-text-muted-steel">Suggestions / select to inspect</p><div className="space-y-2">{result.improvements.map((imp, i) => <Button key={`${imp.area}-${i}`} type="button" variant="ghost" aria-pressed={selected === i} onClick={() => { setSelected(i); setExpanded(false); }} className={`h-auto w-full justify-between gap-3 whitespace-normal rounded-sm border p-4 text-left hover:bg-surface-border ${selected === i ? "border-accent-cyan bg-accent-cyan/5" : "border-surface-border"}`}><span className="flex items-center gap-3 text-sm text-text-lcd">{reviewed.includes(i) ? <Check className="h-4 w-4 shrink-0 text-accent-cyan" /> : <Circle className="h-4 w-4 shrink-0 text-text-muted-steel" />}{imp.area}</span><StatusPill tone={imp.priority === "high" ? "amber" : "neutral"}>{imp.priority.toUpperCase()}</StatusPill></Button>)}</div>{!result.improvements.length && <p className="text-sm text-text-muted-steel">No improvements suggested in this report.</p>}</>}
        secondary={<><StatusPill tone={item?.priority === "high" ? "amber" : "neutral"}>{item ? `${item.priority.toUpperCase()} PRIORITY` : "NO SUGGESTION"}</StatusPill><Readout label="Production area" value={item?.area || "--"} /><p className="mt-4 text-sm leading-relaxed text-text-lcd">{item?.suggestion}</p>{result.telemetry && <div className="mt-5 border-t border-surface-border pt-4"><StatusPill tone="amber">PIT WALL / {result.telemetry.critical_flag.timestamp}</StatusPill><p className="mt-3 text-sm text-text-lcd">{result.telemetry.critical_flag.tactical_action}</p><p className="mt-2 text-xs text-text-muted-steel">AI suggestion at an inferred section boundary.</p></div>}{item && <Button type="button" variant="outline" onClick={() => setReviewed((current) => current.includes(selected) ? current.filter((n) => n !== selected) : [...current, selected])} className="mt-7 border-surface-border text-text-lcd">{reviewed.includes(selected) ? <Check className="mr-2 h-4 w-4 text-accent-cyan" /> : <Circle className="mr-2 h-4 w-4" />}{reviewed.includes(selected) ? "Reviewed" : "Mark reviewed"}</Button>}<p className="mt-3 text-xs text-text-muted-steel">Review marks are for this session only.</p></>}
@@ -281,11 +309,12 @@ export function ImprovementsPhase({ result }: { result: FullAnalysis }) {
 
 const strategyKeys = ["releaseCadence", "uploadFrequency", "retentionTip", "growthInsight"] as const;
 const strategyLabels = ["Release cadence", "Upload frequency", "Audience retention", "Growth insight"];
-export function ConsistencyPhase({ result }: { result: FullAnalysis }) {
+export function ConsistencyPhase({ result, trackId }: { result: FullAnalysis; trackId?: string | null }) {
   const [selected, setSelected] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const current = result.consistency[strategyKeys[selected]];
   return <PhaseFrame number="06" name="Release Strategy">
+    <HookAnchor trackId={trackId} kind="consistency" />
     <DiagnosticCard label="UNMUTE / RELEASE SEQUENCE" status="PLANNING" primaryLabel="Strategy steps" secondaryLabel="Selected strategy"
       primary={<><p className="mb-5 font-mono text-xs uppercase text-text-muted-steel">Choose a planning channel</p><div className="grid gap-2 sm:grid-cols-2">{strategyKeys.map((key, i) => <Button key={key} type="button" variant="ghost" aria-pressed={selected === i} onClick={() => { setSelected(i); setExpanded(false); }} className={`h-24 w-full justify-start gap-3 rounded-sm border p-4 text-left hover:bg-surface-border ${selected === i ? "border-accent-cyan bg-accent-cyan/5 text-text-lcd" : "border-surface-border text-text-muted-steel"}`}>{i === 0 ? <Play className="h-4 w-4 shrink-0" /> : i === 1 ? <Circle className="h-4 w-4 shrink-0" /> : i === 2 ? <Headphones className="h-4 w-4 shrink-0" /> : <Target className="h-4 w-4 shrink-0" />}<span className="whitespace-normal text-sm">{strategyLabels[i]}</span></Button>)}</div></>}
       secondary={<><StatusPill>AI SUGGESTION / NOT FORECAST</StatusPill><Readout label="Selected channel" value={strategyLabels[selected]} /><p className="mt-5 text-base leading-relaxed text-text-lcd">{current}</p><p className="mt-6 border-t border-surface-border pt-4 text-xs text-text-muted-steel">A release plan to test and adapt, not a predicted outcome.</p></>}
