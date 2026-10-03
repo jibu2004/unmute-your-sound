@@ -172,13 +172,18 @@ function detect(kind: Archetype, r: Env | null, total: number, chorus: Win, secs
   return { a, b: bInside(a, total, bs), found: true, note: `brightest sustained peak at ${formatTime(st)}` };
 }
 /** Pick the archetype whose signature is strongest when the producer hasn't chosen one. */
-function autoArchetype(r: Env, total: number, chorus: Win): Archetype {
+function autoArchetype(r: Env, total: number, chorus: Win, secs: Sec[]): Archetype {
+  if (secs.some(s => has(s, /drop/))) return "drop";
+  if (secs.some(s => has(s, /solo/))) return "climax";
+  if (secs.some(s => has(s, /breakdown|strip/))) return "breakdown";
   const d = detect("drop", r, total, chorus), b = detect("breakdown", r, total, chorus), c = detect("climax", r, total, chorus);
   if (d.found) { const x = d.a.start + 16; if (db(envMean(r, x, x + 4), envMean(r, x - 2, x)) > 8) return "drop"; }
   if (b.found && b.a.start > total * 0.4) return "breakdown";
   if (c.found && meanOf(r.bright, r.rate, c.a.start, c.a.end) > r.brightMean * 1.25) return "climax";
   return "chorus";
 }
+
+type ArchMem = { a?: Win; b?: Win };
 
 export function HookPhase({ result, trackId, trackTitle, durationSeconds, measured = false, bpm = null }: { result: FullAnalysis; trackId: string | null; trackTitle: string; durationSeconds: number | null; measured?: boolean; bpm?: number | null }) {
   const { hook } = result;
@@ -188,6 +193,8 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const [expanded, setExpanded] = useState(false);
   const total = durationSeconds || Math.max(hook.endSec + 20, 120);
   const [rms, setRms] = useState<Env | null>(null);
+  const [secs, setSecs] = useState<Sec[]>([]);
+  useEffect(() => { setSecs(readSections(trackId)); }, [trackId]);
   const chorus: Win = useMemo(() => {
     const len = Math.max(3, hook.endSec - hook.startSec);
     if (!rms) return { start: hook.startSec, end: hook.endSec };
@@ -196,27 +203,33 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   }, [rms, hook.startSec, hook.endSec, total]);
 
   const [archetype, setArchetype] = useState<Archetype | null>(null);
-  const [arcOverride, setArcOverride] = useState<Win | null>(null);
-  const [candB, setCandB] = useState<Win>({ start: 0, end: 0 });
+  const [mem, setMem] = useState<Partial<Record<Archetype, ArchMem>>>({});
   const bTouched = useRef(false);
   const [active, setActive] = useState<"A" | "B">("A");
   const [primary, setPrimary] = useState<PrimaryHook | null>(null);
 
   useEffect(() => {
     try { const a = sessionStorage.getItem(archKey(trackId)) as Archetype | null; if (a && ARCHETYPES.some(x => x.id === a)) setArchetype(a); } catch { /* ignore */ }
+    const loaded: Partial<Record<Archetype, ArchMem>> = {};
+    for (const { id } of ARCHETYPES) {
+      try { const v = JSON.parse(sessionStorage.getItem(arcKey(trackId, id)) ?? "null"); if (v && typeof v.start === "number") loaded[id] = { a: v }; else if (v && (v.a || v.b)) loaded[id] = v; } catch { /* ignore */ }
+    }
     const p = readPrimaryHook(trackId);
-    if (p) { setPrimary(p); if (p.archetype) setArchetype(p.archetype); if (p.source === "B") { bTouched.current = true; setCandB({ start: p.start, end: p.end }); } }
+    if (p) { setPrimary(p); if (p.archetype) { setArchetype(p.archetype); if (p.source === "B") loaded[p.archetype] = { ...loaded[p.archetype], b: { start: p.start, end: p.end } }; } }
+    setMem(loaded);
   }, [trackId]);
-  useEffect(() => { if (archetype === null && rms) setArchetype(autoArchetype(rms, total, chorus)); }, [archetype, rms, total, chorus]);
+  useEffect(() => { if (archetype === null && rms) setArchetype(autoArchetype(rms, total, chorus, secs)); }, [archetype, rms, total, chorus, secs]);
   const kind: Archetype = archetype ?? "chorus";
   const meta = archOf(kind);
-  const det = useMemo(() => detect(kind, rms, total, chorus), [kind, rms, total, chorus]);
-  useEffect(() => { try { const v = sessionStorage.getItem(arcKey(trackId, kind)); setArcOverride(v ? JSON.parse(v) : null); } catch { setArcOverride(null); } }, [trackId, kind]);
+  const det = useMemo(() => detect(kind, rms, total, chorus, secs), [kind, rms, total, chorus, secs]);
+  const arcOverride = mem[kind]?.a ?? null;
   const candA: Win = arcOverride ?? det.a;
-  useEffect(() => { if (!bTouched.current) setCandB(arcOverride ? { start: candA.start, end: Math.min(candA.end, candA.start + 15) } : det.b); }, [det, arcOverride, candA.start, candA.end]);
+  const candB: Win = mem[kind]?.b ?? (arcOverride ? bInside(candA, total, "start") : det.b);
+  const saveMem = (k: Archetype, m: ArchMem) => { setMem(prev => ({ ...prev, [k]: m })); try { if (m.a || m.b) sessionStorage.setItem(arcKey(trackId, k), JSON.stringify(m)); else sessionStorage.removeItem(arcKey(trackId, k)); } catch { /* ignore */ } };
+  const setCandB = (fn: (b: Win) => Win) => saveMem(kind, { ...mem[kind], b: fn(candB) });
 
-  const chooseArchetype = (a: Archetype) => { setArchetype(a); bTouched.current = false; setActive("A"); try { sessionStorage.setItem(archKey(trackId), a); } catch { /* ignore */ } };
-  const persistArc = (w: Win | null) => { setArcOverride(w); bTouched.current = false; try { if (w) sessionStorage.setItem(arcKey(trackId, kind), JSON.stringify(w)); else sessionStorage.removeItem(arcKey(trackId, kind)); } catch { /* ignore */ } };
+  const chooseArchetype = (a: Archetype) => { setArchetype(a); setActive("A"); setSecs(readSections(trackId)); try { sessionStorage.setItem(archKey(trackId), a); } catch { /* ignore */ } };
+  const persistArc = (w: Win | null) => saveMem(kind, w ? { a: w, b: mem[kind]?.b } : {});
 
   useEffect(() => {
     if (!trackId) { setLoading(false); return; }
