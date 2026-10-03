@@ -202,6 +202,7 @@ function Insights() {
             {active.key === "hook" && (
               <HookPhase
                 measured={data.audio?.source === "browser-dsp"}
+                bpm={data.audio?.bpm ?? null}
                 result={result}
                 trackId={data.trackId}
                 trackTitle={input.trackName}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Circle, Headphones, Play, Target } from "lucide-react";
 import type { FullAnalysis } from "@/lib/analysis-types";
 import { getTrackAudioUrl } from "@/lib/analysis.functions";
