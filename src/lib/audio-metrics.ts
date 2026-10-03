@@ -22,6 +22,10 @@ export type AudioMetrics = {
   energy: number | null;
   /** Spectral-flux onset autocorrelation tempo. */
   bpm: number | null;
+  /** Comb-filter peak prominence 0–100. */
+  tempoConfidence?: number | null;
+  /** Mode from key detection. */
+  scale?: "major" | "minor" | null;
   /** Krumhansl-Schmuckler key estimate, e.g. "F minor". */
   musicalKey: string | null;
   keyConfidence?: number | null;
@@ -65,7 +69,8 @@ export function validateAudioMetrics(value: unknown): AudioMetrics {
     hookStartSec: optNum(m.hookStartSec, 0, duration + 1),
     hookEndSec: optNum(m.hookEndSec, 0, duration + 1),
     hookRepetitionPct: optNum(m.hookRepetitionPct, 0, 100),
-    energy: optNum(m.energy, 0, 100), bpm: optNum(m.bpm, 40, 250),
+    energy: optNum(m.energy, 0, 100), bpm: optNum(m.bpm, 40, 250), tempoConfidence: optNum(m.tempoConfidence, 0, 100),
+    scale: m.scale === "major" || m.scale === "minor" ? m.scale : null,
     musicalKey: m.musicalKey ?? null, keyConfidence: optNum(m.keyConfidence, 0, 100),
     spectrum: m.spectrum && typeof m.spectrum === "object" ? {
       subPct: optNum(m.spectrum.subPct, 0, 100) ?? 0, bassPct: optNum(m.spectrum.bassPct, 0, 100) ?? 0,

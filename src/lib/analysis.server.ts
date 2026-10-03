@@ -5,7 +5,7 @@ import type { AudioMetrics } from "./audio-metrics";
 export type { AudioMetrics } from "./audio-metrics";
 
 export type AnalysisPayload = { analysis: FullAnalysis; audio: AudioMetrics | null };
-export const MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.8-flash"] as const;
+export const MODELS = ["gemini-2.5-flash", "gemini-flash-lite-latest"] as const;
 
 const text = z.string().trim().min(1).max(400);
 const score = z.number().min(0).max(100);
@@ -47,13 +47,14 @@ PART A — "cards" (strictly grounded acoustic facts):
 Every card = Observation (a measured fact quoted from the payload) + Inference (likely listener/streaming impact, phrased as likelihood) + Action (a concrete DAW-level fix or check).
 - "metric" must be an exact payload key with a non-null value; "cited_value" must quote that value exactly with its unit.
 - Never invent or estimate decibels, LUFS, frequencies, BPM, keys, timestamps or any number not in the payload. Do not mention frequency ranges.
+- Low tempo_confidence_pct (<30) or key_confidence_pct (<30) means the estimate is uncertain: say so and suggest the producer verify it.
 - Null metrics are unmeasured: never discuss them as known.
 - energy_lift_seconds is the biggest energy rise, NOT a confirmed hook; you may only say it "could" be a hook/drop moment.
 - Spectrum percentages are shares of total spectral power in sub (20–60 Hz), bass (60–250 Hz), mid (250 Hz–4 kHz) and high (4–20 kHz); you may name those band ranges.
 - Use the artist-declared genre, vocal presence and goal (if given) to judge whether measured tempo, loudness and spectrum suit that genre's norms. Never claim to know lyrics or instruments.
 
 PART B — "strategy" (AI strategic estimates, derived from the energy/loudness profile and pacing):
-- hook: score hook_potential and replay_potential 0–100 from how early and how strongly the primary energy lift lands (earlier, bigger lifts score higher) and how dense/loud the master is. Explain in rationale referencing the energy lift timing.
+- hook: score hook_potential and replay_potential 0–100 from hook_candidate_start_seconds (earlier is better for streaming), hook_repetition_pct (how strongly that harmonic section recurs — higher = more replay value) and how strongly the primary energy lift lands (earlier, bigger lifts score higher) and how dense/loud the master is. Explain in rationale referencing the energy lift timing.
 - audience: 2–4 listener archetypes with a listening setting (e.g. gym, late-night drive, club, study) suited to this dynamic/energy profile; engagement_estimate 0–100.
 - platforms: rank 3–5 platforms (prefer TikTok, Spotify, SoundCloud, Club / DJ sets) by how the loudness, dynamics and how fast the energy arrives fit each platform's norms (short-form needs early impact; streaming normalizes loudness around -14 LUFS; clubs favor dense, loud masters).
 - release: concrete rollout cadence (week-by-week), upload frequency, retention strategy and growth insight tailored to this profile.
@@ -84,7 +85,7 @@ export async function callGemini(apiKey: string, prompt: string): Promise<{ valu
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: SYSTEM }] },
     contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.1, responseMimeType: "application/json", responseSchema },
+    generationConfig: { temperature: 0.2, responseMimeType: "application/json", responseSchema },
   });
   let response: Response | undefined;
   let model: string = MODELS[0];
@@ -128,6 +129,7 @@ export function buildTelemetry(audio: AudioMetrics): Telemetry {
     hook_candidate_end_seconds: audio.hookEndSec ?? null,
     hook_repetition_pct: audio.hookRepetitionPct ?? null,
     tempo_bpm: audio.bpm,
+    tempo_confidence_pct: audio.tempoConfidence ?? null,
     key_confidence_pct: audio.keyConfidence ?? null,
     signal_energy_index: audio.energy,
     spectrum_sub_pct: audio.spectrum?.subPct ?? null,
@@ -155,7 +157,7 @@ export function groundCards(cards: InsightCard[], telemetry: Telemetry): Insight
 export function telemetryPrompt(telemetry: Telemetry, title?: string, ctx?: Partial<TrackContext>, audio?: AudioMetrics | null) {
   const lines = [
     title ? `Track title (identifier only): ${title}` : "",
-    audio?.musicalKey ? `Measured key: ${audio.musicalKey}` : "Measured key: unmeasured",
+    audio?.musicalKey ? `Measured key: ${audio.musicalKey} (scale: ${audio.scale ?? "unknown"})` : "Measured key: unmeasured",
     audio?.mood ? `Rule-based mood tag (from measured mode/tempo/energy): ${audio.mood}` : "",
     `Vocal presence: ${audio?.vocalPresence ?? "Not declared"}`,
     ctx?.genre ? `Artist-declared genre: ${ctx.genre}` : "Genre: not declared",
