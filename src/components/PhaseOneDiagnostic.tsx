@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { producerStore, hydrateProducerEdits, onProducerEdits } from "@/lib/producer-store";
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 import type { AudioMetrics } from "@/lib/analysis.server";
 import type { FullAnalysis } from "@/lib/analysis-types";
@@ -55,7 +56,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
   useEffect(() => {
     if (!sections.length) return;
     const payload = sections.map((s) => ({ label: s.label, startSec: s.startSec, endSec: s.endSec }));
-    try { sessionStorage.setItem(`unmute:sections:${trackId ?? "local"}`, JSON.stringify(payload)); } catch { /* ignore */ }
+    try { producerStore.setItem(`unmute:sections:${trackId ?? "local"}`, JSON.stringify(payload)); } catch { /* ignore */ }
   }, [sections, trackId]);
   const timelineEnd = Math.max(duration, durationSeconds ?? 0, ...sections.map((s) => s.endSec), 1);
   const bar = barLength(audio?.bpm);
