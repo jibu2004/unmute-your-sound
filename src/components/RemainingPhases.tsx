@@ -316,7 +316,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
         <div className="mb-4 flex flex-col gap-2 sm:flex-row">{toggle("A", meta.aLabel)}{toggle("B", meta.bLabel)}</div>
         <TrackScrubber key={`${active}-${kind}`} audioUrl={audioUrl} loading={loading} hookStart={start} hookEnd={end} fallbackDuration={total} seedLabel={trackTitle + hook.hookLine} emptyMessage="Audio is unavailable for this recording." />
         <div className="mt-6 border border-surface-border bg-surface-panel p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate B · {meta.bLabel}</p><Button size="sm" variant="ghost" onClick={() => { bTouched.current = false; setCandB(arcOverride ? { start: candA.start, end: Math.min(candA.end, candA.start + 15) } : det.b); }}>Reset B</Button></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate B · {meta.bLabel}</p><Button size="sm" variant="ghost" onClick={() => saveMem(kind, { a: mem[kind]?.a })}>Reset B</Button></div>
           {slider("Candidate B start", candB.start, 0, Math.max(1, total - 3), setBStart)}
           {slider("Candidate B end", candB.end, 3, total, setBEnd)}
         </div>
