@@ -36,6 +36,8 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
   const [audioEl, setAudioEl] = useState<HTMLAudioElement | null>(null);
   const attachPlayer = useCallback((el: HTMLAudioElement | null) => { player.current = el; setAudioEl(el); }, []);
   const [overrides, setOverrides] = useState<Record<number, number>>({});
+  const [labelOverrides, setLabelOverrides] = useState<Record<number, string>>({});
+  const relabel = useCallback((index: number, label: string) => setLabelOverrides((prev) => ({ ...prev, [index]: label })), []);
   const autoSections = useMemo(() => {
     const raw = (audio?.sections ?? [])
       .filter((s) => Number.isFinite(s.startSec) && Number.isFinite(s.endSec) && s.endSec > s.startSec)
@@ -47,8 +49,8 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
   }, [audio, durationSeconds, duration, waveform]);
   const sections = useMemo(() => {
     const starts = autoSections.map((s, i) => overrides[i] ?? s.startSec);
-    return autoSections.map((s, i) => ({ ...s, startSec: starts[i], endSec: starts[i + 1] ?? s.endSec }));
-  }, [autoSections, overrides]);
+    return autoSections.map((s, i) => ({ ...s, label: labelOverrides[i] ?? s.label, startSec: starts[i], endSec: starts[i + 1] ?? s.endSec }));
+  }, [autoSections, overrides, labelOverrides]);
   const timelineEnd = Math.max(duration, durationSeconds ?? 0, ...sections.map((s) => s.endSec), 1);
   const bar = barLength(audio?.bpm);
   const moveBoundary = useCallback((index: number, sec: number | null, free = false) => {
@@ -238,7 +240,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
              <span className="text-text-lcd">{previewSection?.label ?? "Arrangement"}</span>
              <span className="text-accent-amber">{previewSection ? `${formatTime(previewSection.startSec)}–${formatTime(previewSection.endSec)}` : "Select a section"}</span>
            </div>
-            <WaveformTimeline waveform={waveform} sections={sections} time={time} timelineEnd={timelineEnd} activeIndex={activeIndex} onSelectSection={selectSection} onHoverSection={setHovered} onMoveBoundary={moveBoundary} />
+            <WaveformTimeline waveform={waveform} sections={sections} time={time} timelineEnd={timelineEnd} activeIndex={activeIndex} onSelectSection={selectSection} onHoverSection={setHovered} onMoveBoundary={moveBoundary} onRelabel={relabel} />
             <StemMixer audio={audioEl} playing={playing} />
         </div>
       </section>

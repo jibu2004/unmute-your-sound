@@ -18,3 +18,6 @@
 - [x] Test the saved Gemini key directly against gemini-2.0-flash; Google returns 404, not 200.
 - [x] Target gemini-2.0-flash with gemini-1.5-flash fallback, and restrict newly generated reports to supported signal evidence and unavailable states.
 - [ ] Complete a signed-in upload-to-report test when the owner approves a model available to this key. Both requested models return 404, so generation cannot complete yet.
+- [x] Sprint 1: Section tag editor on Sonic Timeline badges (local, no re-analysis).
+- [ ] Sprint 2: Phase 2 A/B hook audition with "Set as Primary Hook".
+- [ ] Sprint 3: Feed edited tags and primary hook into Phases 3–6 session telemetry.

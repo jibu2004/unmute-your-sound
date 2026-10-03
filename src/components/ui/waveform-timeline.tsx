@@ -1,6 +1,19 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { formatTime } from "@/components/TrackScrubber";
+
+export const SECTION_TAGS = ["Intro", "Verse", "Pre-Chorus / Build", "Chorus / Hook", "Drop", "Bridge / Breakdown", "Outro"] as const;
+export const isHookTag = (label: string) => /chorus|hook|drop/i.test(label);
+
+/** Number repeated Verse/Chorus/Drop tags by order (Verse 1, Verse 2…). */
+function numbered(tag: string, index: number, sections: { label: string }[]) {
+  if (!/^(Verse|Chorus \/ Hook|Drop)$/.test(tag)) return tag;
+  const base = tag.split(" ")[0];
+  const before = sections.slice(0, index).filter((s) => s.label.startsWith(base)).length;
+  return before === 0 ? tag : tag === "Chorus / Hook" ? `Chorus ${before + 1}` : `${base} ${before + 1}`;
+}
 
 type TimelineSection = {
   label: string;
@@ -27,10 +40,12 @@ type WaveformTimelineProps = {
   emptyMessage?: ReactNode;
   /** Drag a boundary; sec=null resets it; free=true skips bar snapping. */
   onMoveBoundary?: (index: number, sec: number | null, free?: boolean) => void;
+  /** Change a section's arrangement tag (local only, no re-analysis). */
+  onRelabel?: (index: number, label: string) => void;
 };
 
 /** Playback texture from decoded audio; marker positions come from supplied section timestamps. */
-export function WaveformTimeline({ waveform, sections, time, timelineEnd, activeIndex, onSelectSection, onHoverSection, onMoveBoundary, emptyMessage = "No arrangement sections were returned for this track." }: WaveformTimelineProps) {
+export function WaveformTimeline({ waveform, sections, time, timelineEnd, activeIndex, onSelectSection, onHoverSection, onMoveBoundary, onRelabel, emptyMessage = "No arrangement sections were returned for this track." }: WaveformTimelineProps) {
   return (
     <>
       <div className="relative h-6 border-b border-surface-border font-mono text-[10px] tabular-nums text-text-muted-steel">
@@ -43,15 +58,40 @@ export function WaveformTimeline({ waveform, sections, time, timelineEnd, active
           {waveform.map((peak, i) => <rect key={i} x={i * 5 + 1} y={50 - Math.max(2, peak * 42)} width="2.5" height={Math.max(4, peak * 84)} fill={i / waveform.length <= time / timelineEnd ? "var(--studio-cyan)" : "currentColor"} />)}
         </svg>}
         {sections.map((s, i) => {
-          const chorus = /chorus|hook/i.test(s.label);
+          const chorus = isHookTag(s.label);
           return (
           <Button key={`${s.startSec}-${i}`} type="button" variant="ghost" title={`${s.label} · ${formatTime(s.startSec)}–${formatTime(s.endSec)}`} aria-label={`Play ${s.label} from ${formatTime(s.startSec)} to ${formatTime(s.endSec)}`} aria-pressed={activeIndex === i} onMouseEnter={() => onHoverSection(i)} onMouseLeave={() => onHoverSection(null)} onFocus={() => onHoverSection(i)} onBlur={() => onHoverSection(null)} onClick={() => onSelectSection(i)}
             className={`absolute top-0 h-full min-w-0 rounded-none p-0 hover:bg-accent-cyan/10 focus-visible:z-10 focus-visible:ring-accent-cyan ${activeIndex === i ? "bg-accent-cyan/10" : chorus ? "bg-accent-amber/[0.07]" : "bg-transparent"}`}
             style={{ left: `${Math.max(0, Math.min(100, s.startSec / timelineEnd * 100))}%`, width: `${Math.max(0, Math.min(timelineEnd, s.endSec) - Math.max(0, s.startSec)) / timelineEnd * 100}%` }}>
-            {i > 0 && <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-0 w-px ${chorus || /chorus|hook/i.test(sections[i - 1]?.label ?? "") ? "bg-accent-amber" : "bg-text-lcd/70"}`} />}
-            <span className={`pointer-events-none absolute left-1 top-1 flex max-w-[calc(100%-0.5rem)] items-center gap-1 truncate rounded-sm border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide ${chorus ? "border-accent-amber bg-accent-amber/15 text-accent-amber" : "border-text-muted-steel/50 bg-surface-panel text-text-muted-steel"}`} aria-hidden="true">{s.label}<span className="opacity-70">{formatTime(s.startSec)}</span></span>
+            {i > 0 && <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-0 w-px ${chorus || isHookTag(sections[i - 1]?.label ?? "") ? "bg-accent-amber" : "bg-text-lcd/70"}`} />}
             <span className="sr-only">{s.label} · {formatTime(s.startSec)}–{formatTime(s.endSec)}</span>
           </Button>
+          );
+        })}
+        {sections.map((s, i) => {
+          const chorus = isHookTag(s.label);
+          const chipClass = `flex max-w-full items-center gap-1 truncate rounded-sm border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide ${chorus ? "border-accent-amber bg-accent-amber/15 text-accent-amber" : "border-text-muted-steel/50 bg-surface-panel text-text-muted-steel"}`;
+          const content = <>{s.label}<span className="opacity-70">{formatTime(s.startSec)}</span></>;
+          return (
+            <div key={`chip-${i}`} className="absolute top-1 z-30 max-w-[calc(var(--w)-0.75rem)]" style={{ left: `calc(${Math.max(0, s.startSec / timelineEnd * 100)}% + 0.375rem)`, ["--w" as string]: `${Math.max(0, Math.min(timelineEnd, s.endSec) - Math.max(0, s.startSec)) / timelineEnd * 100}%` } as CSSProperties}>
+              {onRelabel ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button type="button" aria-label={`Change tag for ${s.label}`} className={`${chipClass} hover:border-accent-cyan focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-cyan`}>
+                      {content}<ChevronDown className="h-2.5 w-2.5 shrink-0" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="border-surface-border bg-surface-panel font-mono text-xs">
+                    <DropdownMenuLabel className="text-[10px] uppercase text-text-muted-steel">Section tag</DropdownMenuLabel>
+                    {SECTION_TAGS.map((tag) => (
+                      <DropdownMenuItem key={tag} onSelect={() => onRelabel(i, numbered(tag, i, sections))} className={isHookTag(tag) ? "text-accent-amber" : "text-text-lcd"}>
+                        {tag}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : <span className={`pointer-events-none ${chipClass}`} aria-hidden="true">{content}</span>}
+            </div>
           );
         })}
         {onMoveBoundary && sections.map((s, i) => i === 0 ? null : (
