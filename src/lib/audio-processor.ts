@@ -382,5 +382,10 @@ export function detectHookCandidate(mono: Float32Array, fs: number, quarterLevel
   if (!scores.length) return null;
   const best = Math.max(...scores.map(s => s.score));
   const pick = scores.find(s => s.score >= best * 0.97)!;
-  return { startSec: pick.i, endSec: Math.min(duration, pick.i + HOOK), repetitionPct: Math.round(Math.max(0, Math.min(1, pick.rep)) * 100) };
+  // Snap to the phrase boundary: strongest transitional onset (harmonic change + energy rise)
+  // up to 35 s before / 2 s after the raw pick, so the window starts on the downbeat, not mid-phrase.
+  const novelty = (s: number) => s <= 0 ? 0 : (1 - sim(s - 1, s)) + Math.max(0, (energy[s] - energy[s - 1]) / maxE) * 2;
+  let snap = pick.i, bestN = novelty(pick.i) * 1.1;
+  for (let s = Math.max(1, pick.i - 35); s <= Math.min(N - 1, pick.i + 2); s++) { const n = novelty(s); if (n > bestN) { bestN = n; snap = s; } }
+  return { startSec: snap, endSec: Math.min(duration, snap + HOOK), repetitionPct: Math.round(Math.max(0, Math.min(1, pick.rep)) * 100) };
 }
