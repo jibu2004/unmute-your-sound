@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { producerStore, hydrateProducerEdits, onProducerEdits } from "@/lib/producer-store";
 import { Check, Circle, Headphones, Play, Target } from "lucide-react";
 import type { FullAnalysis } from "@/lib/analysis-types";
 import { getTrackAudioUrl } from "@/lib/analysis.functions";
@@ -44,7 +45,7 @@ const primaryKey = (id: string | null) => `unmute:primary-hook:${id ?? "local"}`
 export type PrimaryHook = Win & { source: "A" | "B"; archetype?: Archetype; mode?: "single" | "ab"; arc?: Win };
 export function readPrimaryHook(trackId: string | null): PrimaryHook | null {
   if (typeof window === "undefined") return null;
-  try { const v = sessionStorage.getItem(primaryKey(trackId)); return v ? JSON.parse(v) : null; } catch { return null; }
+  try { const v = producerStore.getItem(primaryKey(trackId)); return v ? JSON.parse(v) : null; } catch { return null; }
 }
 
 /** Downstream phases follow the producer-confirmed hook for this track. */
@@ -79,7 +80,7 @@ type Detection = { a: Win; b: Win; found: boolean; note: string };
 type Sec = { label: string; startSec: number; endSec: number };
 const secKey = (id: string | null) => `unmute:sections:${id ?? "local"}`;
 function readSections(id: string | null): Sec[] {
-  try { const v = JSON.parse(sessionStorage.getItem(secKey(id)) ?? "[]"); return Array.isArray(v) ? v.filter((s: Sec) => typeof s?.label === "string" && s.endSec > s.startSec) : []; } catch { return []; }
+  try { const v = JSON.parse(producerStore.getItem(secKey(id)) ?? "[]"); return Array.isArray(v) ? v.filter((s: Sec) => typeof s?.label === "string" && s.endSec > s.startSec) : []; } catch { return []; }
 }
 /** Candidate B = punchy 15 s window inside A, never identical to A. */
 function bInside(a: Win, total: number, prefer: "start" | "end" | number = "start"): Win {
@@ -194,7 +195,14 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const total = durationSeconds || Math.max(hook.endSec + 20, 120);
   const [rms, setRms] = useState<Env | null>(null);
   const [secs, setSecs] = useState<Sec[]>([]);
-  useEffect(() => { setSecs(readSections(trackId)); }, [trackId]);
+  const [rev, setRev] = useState(0);
+  useEffect(() => { hydrateProducerEdits(trackId); return onProducerEdits(trackId, () => setRev(r => r + 1)); }, [trackId]);
+  useEffect(() => {
+    setSecs(readSections(trackId));
+    const on = (e: Event) => { if ((e as CustomEvent).detail?.trackId === trackId) setSecs(readSections(trackId)); };
+    window.addEventListener("unmute:sections", on);
+    return () => window.removeEventListener("unmute:sections", on);
+  }, [trackId, rev]);
   const chorus: Win = useMemo(() => {
     const len = Math.max(3, hook.endSec - hook.startSec);
     if (!rms) return { start: hook.startSec, end: hook.endSec };
@@ -209,15 +217,15 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const [primary, setPrimary] = useState<PrimaryHook | null>(null);
 
   useEffect(() => {
-    try { const a = sessionStorage.getItem(archKey(trackId)) as Archetype | null; if (a && ARCHETYPES.some(x => x.id === a)) setArchetype(a); } catch { /* ignore */ }
+    try { const a = producerStore.getItem(archKey(trackId)) as Archetype | null; if (a && ARCHETYPES.some(x => x.id === a)) setArchetype(a); } catch { /* ignore */ }
     const loaded: Partial<Record<Archetype, ArchMem>> = {};
     for (const { id } of ARCHETYPES) {
-      try { const v = JSON.parse(sessionStorage.getItem(arcKey(trackId, id)) ?? "null"); if (v && typeof v.start === "number") loaded[id] = { a: v }; else if (v && (v.a || v.b)) loaded[id] = v; } catch { /* ignore */ }
+      try { const v = JSON.parse(producerStore.getItem(arcKey(trackId, id)) ?? "null"); if (v && typeof v.start === "number") loaded[id] = { a: v }; else if (v && (v.a || v.b)) loaded[id] = v; } catch { /* ignore */ }
     }
     const p = readPrimaryHook(trackId);
     if (p) { setPrimary(p); if (p.archetype) { setArchetype(p.archetype); if (p.source === "B") loaded[p.archetype] = { ...loaded[p.archetype], b: { start: p.start, end: p.end } }; } }
     setMem(loaded);
-  }, [trackId]);
+  }, [trackId, rev]);
   useEffect(() => { if (archetype === null && rms) setArchetype(autoArchetype(rms, total, chorus, secs)); }, [archetype, rms, total, chorus, secs]);
   const kind: Archetype = archetype ?? "chorus";
   const meta = archOf(kind);
@@ -225,10 +233,10 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const arcOverride = mem[kind]?.a ?? null;
   const candA: Win = arcOverride ?? det.a;
   const candB: Win = mem[kind]?.b ?? (arcOverride ? bInside(candA, total, "start") : det.b);
-  const saveMem = (k: Archetype, m: ArchMem) => { setMem(prev => ({ ...prev, [k]: m })); try { if (m.a || m.b) sessionStorage.setItem(arcKey(trackId, k), JSON.stringify(m)); else sessionStorage.removeItem(arcKey(trackId, k)); } catch { /* ignore */ } };
+  const saveMem = (k: Archetype, m: ArchMem) => { setMem(prev => ({ ...prev, [k]: m })); try { if (m.a || m.b) producerStore.setItem(arcKey(trackId, k), JSON.stringify(m)); else producerStore.removeItem(arcKey(trackId, k)); } catch { /* ignore */ } };
   const setCandB = (fn: (b: Win) => Win) => saveMem(kind, { ...mem[kind], b: fn(candB) });
 
-  const chooseArchetype = (a: Archetype) => { setArchetype(a); setActive("A"); setSecs(readSections(trackId)); try { sessionStorage.setItem(archKey(trackId), a); } catch { /* ignore */ } };
+  const chooseArchetype = (a: Archetype) => { setArchetype(a); setActive("A"); setSecs(readSections(trackId)); try { producerStore.setItem(archKey(trackId), a); } catch { /* ignore */ } };
   const persistArc = (w: Win | null) => saveMem(kind, w ? { a: w, b: mem[kind]?.b } : {});
 
   useEffect(() => {
@@ -281,7 +289,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const commit = () => {
     const p: PrimaryHook = { start, end, source: active, archetype: kind, arc: candA };
     setPrimary(p);
-    try { sessionStorage.setItem(primaryKey(trackId), JSON.stringify(p)); } catch { /* ignore */ }
+    try { producerStore.setItem(primaryKey(trackId), JSON.stringify(p)); } catch { /* ignore */ }
     window.dispatchEvent(new CustomEvent("unmute:primary-hook", { detail: { trackId, ...p } }));
   };
   const toggle = (k: "A" | "B", label: string) => <button type="button" aria-pressed={active === k} onClick={() => setActive(k)}
@@ -348,9 +356,21 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
 type AnchorKind = "audience" | "platforms" | "improvements" | "consistency";
 function HookAnchor({ trackId, kind }: { trackId?: string | null; kind: AnchorKind }) {
   const p = usePrimaryHook(trackId ?? null);
+  const [secs, setSecs] = useState<Sec[]>([]);
+  useEffect(() => {
+    hydrateProducerEdits(trackId ?? null);
+    const load = () => setSecs(readSections(trackId ?? null));
+    load();
+    const on = (e: Event) => { if ((e as CustomEvent).detail?.trackId === (trackId ?? null)) load(); };
+    window.addEventListener("unmute:sections", on);
+    const off = onProducerEdits(trackId ?? null, load);
+    return () => { window.removeEventListener("unmute:sections", on); off(); };
+  }, [trackId]);
   if (!p) return <p className="mb-4 border border-surface-border p-3 font-mono text-[10px] uppercase text-text-muted-steel">No primary hook confirmed yet · set one in Phase 2 to anchor this advice</p>;
   const arc = p.arc ?? { start: p.start, end: p.end };
   const t = formatTime(arc.start), te = formatTime(arc.end), cut = `${formatTime(arc.start)}–${formatTime(Math.min(arc.end, arc.start + 15))}`;
+  const inSec = secs.find(s => arc.start >= s.startSec - 0.5 && arc.start < s.endSec);
+  const prevSec = inSec ? secs[secs.indexOf(inSec) - 1] : undefined;
   const kindA: Archetype = p.archetype ?? (p.mode === "single" ? "breakdown" : "chorus");
   const moment = { drop: "the build-up into the drop", climax: "the instrumental climax", chorus: "the chorus hook", breakdown: "the breakdown payoff" }[kindA];
   const text: Record<AnchorKind, string> = {
@@ -366,7 +386,8 @@ function HookAnchor({ trackId, kind }: { trackId?: string | null; kind: AnchorKi
   };
   return <div className="mb-4 border border-accent-amber/40 bg-surface-panel p-4">
     <StatusPill tone="amber">ANCHORED / {archOf(kindA).label.toUpperCase()} · {t}–{te}</StatusPill>
-    <p className="mt-3 text-sm leading-relaxed text-text-lcd">{text[kind]}</p>
+    {inSec && <p className="mt-2 font-mono text-[10px] uppercase text-text-muted-steel">Lands in your tagged section: {inSec.label}{prevSec ? ` · after ${prevSec.label}` : ""}</p>}
+    <p className="mt-3 text-sm leading-relaxed text-text-lcd">{text[kind]}{inSec && kind === "audience" && prevSec ? ` Make the ${prevSec.label} set up the ${inSec.label} payoff.` : ""}</p>
     <p className="mt-2 text-[11px] text-text-muted-steel">Guidance follows the hook you confirmed in Phase 2; it is advice, not measured listener data.</p>
   </div>;
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { producerStore, hydrateProducerEdits, onProducerEdits } from "@/lib/producer-store";
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 import type { AudioMetrics } from "@/lib/analysis.server";
 import type { FullAnalysis } from "@/lib/analysis-types";
@@ -51,12 +52,34 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
     const starts = autoSections.map((s, i) => overrides[i] ?? s.startSec);
     return autoSections.map((s, i) => ({ ...s, label: labelOverrides[i] ?? s.label, startSec: starts[i], endSec: starts[i + 1] ?? s.endSec }));
   }, [autoSections, overrides, labelOverrides]);
-  // Share the tagged arrangement with Phase 2 hook archetypes (session only).
+  // Saved tags: restore once from backend/local, then persist every edit.
+  const secStoreKey = `unmute:sections:${trackId ?? "local"}`;
+  const [edReady, setEdReady] = useState(false);
+  const restored = useRef(false);
+  useEffect(() => { restored.current = false; setEdReady(false); hydrateProducerEdits(trackId).finally(() => setEdReady(true)); }, [trackId]);
   useEffect(() => {
-    if (!sections.length) return;
+    if (!edReady || restored.current || !autoSections.length) return;
+    restored.current = true;
+    try {
+      const saved = JSON.parse(producerStore.getItem(secStoreKey) ?? "null") as { label: string; startSec: number }[] | null;
+      if (Array.isArray(saved) && saved.length === autoSections.length) {
+        const lo: Record<number, string> = {}, so: Record<number, number> = {};
+        saved.forEach((s, i) => {
+          if (s.label !== autoSections[i].label) lo[i] = s.label;
+          if (i > 0 && Math.abs(s.startSec - autoSections[i].startSec) > 0.05) so[i] = s.startSec;
+        });
+        setLabelOverrides(lo); setOverrides(so);
+      }
+    } catch { /* ignore */ }
+  }, [edReady, autoSections, secStoreKey]);
+  useEffect(() => {
+    if (!edReady || !restored.current || !sections.length) return;
     const payload = sections.map((s) => ({ label: s.label, startSec: s.startSec, endSec: s.endSec }));
-    try { sessionStorage.setItem(`unmute:sections:${trackId ?? "local"}`, JSON.stringify(payload)); } catch { /* ignore */ }
-  }, [sections, trackId]);
+    const json = JSON.stringify(payload);
+    if (producerStore.getItem(secStoreKey) === json) return;
+    try { producerStore.setItem(secStoreKey, json); } catch { /* ignore */ }
+    window.dispatchEvent(new CustomEvent("unmute:sections", { detail: { trackId } }));
+  }, [sections, trackId, edReady, secStoreKey]);
   const timelineEnd = Math.max(duration, durationSeconds ?? 0, ...sections.map((s) => s.endSec), 1);
   const bar = barLength(audio?.bpm);
   const moveBoundary = useCallback((index: number, sec: number | null, free = false) => {
