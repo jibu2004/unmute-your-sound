@@ -29,12 +29,17 @@ function AuthPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(0);
   const refs = useRef<(HTMLInputElement | null)[]>([]);
+  const [hydrating, setHydrating] = useState(true);
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (active && data.session) navigate({ to: "/sign-in-complete", replace: true });
-    });
+    supabase.auth.getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        if (data.session) navigate({ to: "/sign-in-complete", replace: true });
+        else setHydrating(false);
+      })
+      .catch(() => { if (active) setHydrating(false); }); // stale/missing session: just show the form
     return () => {
       active = false;
     };

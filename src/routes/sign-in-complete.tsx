@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/Logo";
+import { StudioConnecting } from "@/components/StudioConnecting";
 import { signedInDestination } from "@/lib/sign-in-flow";
 
 export const Route = createFileRoute("/sign-in-complete")({
@@ -38,11 +39,12 @@ function AuthCallback() {
     return () => { active = false; };
   }, [navigate, router]);
 
+  if (!error) return <StudioConnecting />;
   return <div className="flex min-h-screen flex-col">
     <header className="mx-auto flex h-16 w-full max-w-7xl items-center px-6"><Logo /></header>
     <main className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-      <h1 className="text-2xl font-semibold">{error ? "Sign in could not be completed" : "Finishing sign in…"}</h1>
-      {error && <><p role="alert" className="mt-3 max-w-md text-sm text-destructive">{error}</p><a href="/auth" className="mt-6 text-sm text-primary underline">Try signing in again</a></>}
+      <h1 className="text-2xl font-semibold">Sign in could not be completed</h1>
+      <p role="alert" className="mt-3 max-w-md text-sm text-destructive">{error}</p><a href="/auth" className="mt-6 text-sm text-primary underline">Try signing in again</a>
     </main>
   </div>;
 }
