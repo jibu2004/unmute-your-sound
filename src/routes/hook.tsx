@@ -1,10 +1,11 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Sparkles, ArrowLeft, ArrowRight, Zap, AlertCircle } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { TrackScrubber, formatTime } from "@/components/TrackScrubber";
 import type { FullAnalysis } from "@/lib/analysis-types";
 import { getAnalysisResult, getLatestAnalysis, getTrackAudioUrl } from "@/lib/analysis.functions";
+import { recoverSession, sessionLost } from "@/lib/session-guard";
 
 export const Route = createFileRoute("/hook")({
   validateSearch: (s: Record<string, unknown>): { job?: string } => ({
