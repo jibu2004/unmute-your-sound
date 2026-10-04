@@ -216,31 +216,188 @@ export function PlatformClipTool({ result, trackId }: { result: FullAnalysis; tr
   </ToolFrame>;
 }
 
-/* ---------------- Phase 5: DAW quests ---------------- */
+/* ---------------- Phase 5: DAW quests + Sonic Prescription ---------------- */
 const parseTime = (s: string) => { const m = s.match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+
+type Kind = "harsh" | "low" | "mix" | "pacing";
+type Rx = { type: BiquadFilterType; freq: number; q: number; gain: number; name: string };
+const RX: Record<Exclude<Kind, "pacing">, Rx> = {
+  harsh: { type: "peaking", freq: 3500, q: 2.0, gain: -3.5, name: "vocal_harshness" },
+  low: { type: "lowshelf", freq: 120, q: 0.7, gain: -2.5, name: "low_end_mud" },
+  mix: { type: "peaking", freq: 450, q: 1.8, gain: -3.0, name: "mid_boxiness" },
+};
+const classify = (s: string): Kind => {
+  const t = s.toLowerCase();
+  if (/harsh|sibil|bright|cymbal|hi-?hat|high[- ]end|treble|brittle|ess/.test(t)) return "harsh";
+  if (/low[- ]end|bass|sub|mud|kick|boom/.test(t)) return "low";
+  if (/pac|tempo|bpm|build|arrang|intro|structure|transition|riser|energy/.test(t)) return "pacing";
+  return "mix";
+};
+const KIND_LABEL: Record<Kind, string> = { mix: "Chorus / hook", pacing: "Pre-chorus build", harsh: "Peak high-end window", low: "Peak low-end section" };
+
+/** Route each quest type to a distinct musical section, inferred from the tagged arrangement. */
+function targetFor(kind: Kind, secs: Sec[], hook: { start: number; end: number }) {
+  const has = (s: Sec, re: RegExp) => re.test(s.label.toLowerCase());
+  const hookIdx = secs.findIndex(s => hook.start >= s.startSec && hook.start < s.endSec);
+  if (kind === "mix") return hook.start;
+  if (kind === "pacing") {
+    const pre = secs.find(s => has(s, /pre|build|riser/) && s.endSec <= hook.start + 1);
+    if (pre) return pre.startSec;
+    if (hookIdx > 0) return Math.max(secs[hookIdx - 1].startSec, hook.start - 10);
+    return Math.max(0, hook.start - 10);
+  }
+  if (kind === "harsh") {
+    const ch = secs.filter(s => has(s, /chorus|hook|drop|climax|solo/));
+    const late = ch.filter(s => s.startSec > hook.end).at(-1);
+    return late ? late.startSec + Math.min(8, (late.endSec - late.startSec) / 2) : hook.start + Math.max(0, (hook.end - hook.start) / 2);
+  }
+  const lo = secs.find(s => has(s, /drop|verse|bass/) && Math.abs(s.startSec - hook.start) > 5);
+  return lo ? lo.startSec : Math.max(0, hook.start - 20);
+}
+
+/** Dedicated prescription player: one audio element → BiquadFilter → output, filter gain ramps for click-free A/B. */
+const rx = { audio: null as HTMLAudioElement | null, trackId: null as string | null, url: "", ctx: null as AudioContext | null, filter: null as BiquadFilterNode | null, buf: null as AudioBuffer | null, bufId: null as string | null };
+async function ensureRx(trackId: string) {
+  if (rx.audio && rx.trackId === trackId) return;
+  const { url } = await getTrackAudioUrl({ data: { trackId } });
+  if (!url) throw new Error("no url");
+  rx.audio?.pause();
+  const a = new Audio(); a.crossOrigin = "anonymous"; a.preload = "auto"; a.src = url;
+  rx.ctx ??= new AudioContext();
+  const f = rx.ctx.createBiquadFilter();
+  rx.ctx.createMediaElementSource(a).connect(f); f.connect(rx.ctx.destination);
+  Object.assign(rx, { audio: a, trackId, url, filter: f });
+}
+function applyRx(r: Rx | null, on: boolean, instant = false) {
+  const f = rx.filter, c = rx.ctx; if (!f || !c) return;
+  if (r) { f.type = r.type; f.frequency.value = r.freq; f.Q.value = r.q; }
+  const g = r && on ? r.gain : 0;
+  if (instant) f.gain.value = g; else f.gain.setTargetAtTime(g, c.currentTime, 0.03);
+}
+
+function encodeWav(b: AudioBuffer) {
+  const ch = b.numberOfChannels, len = b.length, rate = b.sampleRate;
+  const out = new DataView(new ArrayBuffer(44 + len * ch * 2));
+  const w = (o: number, s: string) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); out.setUint32(4, 36 + len * ch * 2, true); w(8, "WAVE"); w(12, "fmt ");
+  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, ch, true); out.setUint32(24, rate, true);
+  out.setUint32(28, rate * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true); w(36, "data"); out.setUint32(40, len * ch * 2, true);
+  const data = Array.from({ length: ch }, (_, i) => b.getChannelData(i));
+  let o = 44;
+  for (let i = 0; i < len; i++) for (let c = 0; c < ch; c++) { const v = Math.max(-1, Math.min(1, data[c][i])); out.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2; }
+  return new Blob([out], { type: "audio/wav" });
+}
+
+function recipeText(title: string, r: Rx) {
+  return [`UNMUTE Sonic Prescription — ${title}`, `Filter: ${r.type === "lowshelf" ? "Low shelf" : "Peaking bell"}`, `Frequency: ${r.freq} Hz`, `Q: ${r.q.toFixed(1)}`, `Gain: ${r.gain.toFixed(1)} dB`, "Plugins: FabFilter Pro-Q 3 / Ableton EQ Eight / Logic Channel EQ", "Note: a starting point to audition in your DAW, not a measured fault fix."].join("\n");
+}
 
 export function ProductionQuests({ result, trackId }: { result: FullAnalysis; trackId: string | null }) {
   const p = usePrimaryHook(trackId);
-  const player = useJumpPlayer(trackId, "quest");
+  const secs = useSections(trackId);
   const hook = hookOf(p, result);
   const quests = useMemo(() => {
-    const q: { title: string; detail: string; priority: string; t: number }[] = result.improvements.map((imp) => ({ title: imp.area as string, detail: imp.suggestion, priority: imp.priority, t: parseTime(imp.suggestion) ?? hook.start }));
-    if (result.telemetry) q.unshift({ title: result.telemetry.critical_flag.headline, detail: result.telemetry.critical_flag.tactical_action, priority: "high", t: parseTime(result.telemetry.critical_flag.timestamp) ?? hook.start });
+    const q: { title: string; detail: string; priority: string; kind: Kind; t: number }[] = [];
+    const add = (title: string, detail: string, priority: string, ts?: string) => {
+      const kind = classify(`${title} ${detail}`);
+      q.push({ title, detail, priority, kind, t: (ts && parseTime(ts)) ?? parseTime(detail) ?? targetFor(kind, secs, hook) });
+    };
+    if (result.telemetry) add(result.telemetry.critical_flag.headline, result.telemetry.critical_flag.tactical_action, "high", result.telemetry.critical_flag.timestamp);
+    result.improvements.forEach(imp => add(imp.area as string, imp.suggestion, imp.priority));
     return q;
-  }, [result, hook.start]);
+  }, [result, secs, hook.start, hook.end]);
   const [done, setDone] = usePersisted<number[]>(lsKey("quests", trackId), []);
+  const [mode, setMode] = useState<Record<number, boolean>>({}); // true = B (prescribed)
+  const [playing, setPlaying] = useState<number | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  const timer = useRef(0);
   const count = done.filter(i => i < quests.length).length;
   const pct = quests.length ? Math.round(count / quests.length * 100) : 0;
-  return <ToolFrame title="DAW production quests" tag={`${count}/${quests.length} ${pct === 100 ? "READY FOR MASTER" : "COMPLETE"}`}>
-    <NowPlaying player={player} />
+
+  const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = 0; try { rx.audio?.pause(); } catch { /* ignore */ } setPlaying(null); };
+  useEffect(() => {
+    const vis = () => { if (document.hidden) stop(); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { document.removeEventListener("visibilitychange", vis); stop(); void rx.ctx?.suspend(); };
+  }, []);
+
+  const play = async (i: number) => {
+    if (!trackId) { toast.error("Audio is unavailable for this recording."); return; }
+    stopPreview(); stop();
+    const q = quests[i];
+    try {
+      await ensureRx(trackId);
+      await rx.ctx!.resume();
+      applyRx(q.kind === "pacing" ? null : RX[q.kind], !!mode[i], true);
+      rx.audio!.currentTime = Math.max(0, q.t);
+      await rx.audio!.play();
+      setPlaying(i);
+      timer.current = window.setTimeout(stop, 15000);
+    } catch (e) { if (!(e instanceof DOMException && e.name === "AbortError")) toast.error("Could not play this moment."); }
+  };
+  const toggle = (i: number, b: boolean) => {
+    setMode(m => ({ ...m, [i]: b }));
+    const q = quests[i];
+    if (playing === i && q.kind !== "pacing") applyRx(RX[q.kind], b);
+  };
+  const download = async (i: number) => {
+    const q = quests[i]; if (!trackId || q.kind === "pacing") return;
+    setBusy(i);
+    try {
+      if (rx.bufId !== trackId) {
+        const { url } = await getTrackAudioUrl({ data: { trackId } });
+        if (!url) throw new Error("no url");
+        const ab = await (await fetch(url)).arrayBuffer();
+        const tmp = new AudioContext(); rx.buf = await tmp.decodeAudioData(ab); void tmp.close(); rx.bufId = trackId;
+      }
+      const src = rx.buf!, start = Math.min(Math.max(0, q.t), Math.max(0, src.duration - 1)), dur = Math.min(15, src.duration - start);
+      const off = new OfflineAudioContext(src.numberOfChannels, Math.ceil(dur * src.sampleRate), src.sampleRate);
+      const node = off.createBufferSource(); node.buffer = src;
+      const r = RX[q.kind], f = off.createBiquadFilter();
+      f.type = r.type; f.frequency.value = r.freq; f.Q.value = r.q; f.gain.value = mode[i] ? r.gain : 0;
+      node.connect(f); f.connect(off.destination); node.start(0, start, dur);
+      const blob = encodeWav(await off.startRendering());
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `unmute_${mode[i] ? "fix" : "raw"}_${r.name}.wav`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch { toast.error("Could not render the snippet."); } finally { setBusy(null); }
+  };
+
+  return <ToolFrame title="DAW production quests / sonic prescription" tag={`${count}/${quests.length} ${pct === 100 ? "READY FOR MASTER" : "COMPLETE"}`}>
+    {playing != null && <div role="status" className="mb-4 flex items-center justify-between gap-3 rounded-sm border border-accent-cyan/50 bg-accent-cyan/5 px-3 py-2">
+      <span className="font-mono text-[11px] uppercase text-accent-cyan">Playing {formatTime(quests[playing].t)} · {mode[playing] && quests[playing].kind !== "pacing" ? "B: Prescribed fix" : "A: Raw mix"}</span>
+      <Button type="button" size="sm" onClick={stop} className="h-8 gap-1.5 rounded-sm bg-accent-cyan font-mono text-[11px] text-surface-base hover:bg-accent-cyan/80"><Square className="h-3 w-3 fill-current" />Stop preview</Button>
+    </div>}
     <div className="mb-4"><LedMeter value={pct} /></div>
-    <ul className="space-y-2">{quests.map((q, i) => { const d = done.includes(i); return <li key={i} className={`flex flex-col gap-3 rounded-sm border p-4 sm:flex-row sm:items-start ${d ? "border-accent-cyan/40 opacity-70" : "border-surface-border"}`}>
-      <button type="button" aria-pressed={d} aria-label={d ? "Mark not done" : "Mark done"} onClick={() => setDone(d ? done.filter(n => n !== i) : [...done, i])} className="mt-0.5 shrink-0">{d ? <Check className="h-5 w-5 text-accent-cyan" /> : <Circle className="h-5 w-5 text-text-muted-steel" />}</button>
-      <div className="min-w-0 flex-1"><p className={`text-sm text-text-lcd ${d ? "line-through" : ""}`}>{q.title} {q.priority === "high" && <StatusPill tone="amber">HIGH</StatusPill>}</p><p className="mt-1 text-xs leading-relaxed text-text-muted-steel">{q.detail}</p></div>
-      <JumpButton id={String(i)} t={q.t} player={player} />
-    </li>; })}</ul>
+    <ul className="space-y-2">{quests.map((q, i) => { const d = done.includes(i); const r = q.kind === "pacing" ? null : RX[q.kind]; const on = playing === i; const b = !!mode[i];
+      return <li key={i} className={`rounded-sm border p-4 ${d ? "border-accent-cyan/40" : "border-surface-border"}`}>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+          <button type="button" aria-pressed={d} aria-label={d ? "Mark not done" : "Mark done"} onClick={() => setDone(d ? done.filter(n => n !== i) : [...done, i])} className="mt-0.5 shrink-0">{d ? <Check className="h-5 w-5 text-accent-cyan" /> : <Circle className="h-5 w-5 text-text-muted-steel" />}</button>
+          <div className="min-w-0 flex-1"><p className={`text-sm text-text-lcd ${d ? "line-through opacity-70" : ""}`}>{q.title} {q.priority === "high" && <StatusPill tone="amber">HIGH</StatusPill>}</p><p className="mt-1 text-xs leading-relaxed text-text-muted-steel">{q.detail}</p>
+            <p className="mt-2 font-mono text-[10px] uppercase text-accent-amber">Target · {KIND_LABEL[q.kind]} · {formatTime(q.t)}</p></div>
+          <Button type="button" size="sm" variant="outline" aria-pressed={on} onClick={() => on ? stop() : void play(i)} className={`h-8 shrink-0 gap-1.5 rounded-sm font-mono text-[11px] ${on ? "border-accent-cyan bg-accent-cyan/10 text-accent-cyan" : "border-surface-border text-text-lcd"}`}>{on ? <Square className="h-3 w-3 fill-current" /> : <Play className="h-3 w-3" />}{on ? "Stop" : formatTime(q.t)}</Button>
+        </div>
+        {r ? <div className="mt-4 grid gap-3 border-t border-surface-border pt-4 md:grid-cols-2">
+          <div>
+            <div role="group" aria-label="A/B audition" className="inline-flex rounded-sm border border-surface-border">
+              <button type="button" aria-pressed={!b} onClick={() => toggle(i, false)} className={`px-3 py-1.5 font-mono text-[11px] uppercase ${!b ? "bg-surface-border text-text-lcd" : "text-text-muted-steel"}`}>A: Raw mix</button>
+              <button type="button" aria-pressed={b} onClick={() => toggle(i, true)} className={`px-3 py-1.5 font-mono text-[11px] uppercase ${b ? "bg-accent-cyan/15 text-accent-cyan" : "text-text-muted-steel"}`}>B: Prescribed fix</button>
+            </div>
+            <Button type="button" size="sm" variant="outline" disabled={busy === i} onClick={() => void download(i)} className="mt-3 flex h-8 gap-1.5 border-surface-border font-mono text-[11px] text-text-lcd"><Download className="h-3 w-3" />{busy === i ? "Rendering…" : `Download reference snippet (.wav) · ${b ? "B" : "A"}`}</Button>
+          </div>
+          <div className="studio-lcd rounded-sm p-3 font-mono text-[11px] text-text-lcd">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 tabular-nums">
+              <span className="text-text-muted-steel">TYPE</span><span>{r.type === "lowshelf" ? "LOW SHELF" : "PEAK BELL"}</span>
+              <span className="text-text-muted-steel">FREQ</span><span>{r.freq.toLocaleString()} Hz</span>
+              <span className="text-text-muted-steel">Q</span><span>{r.q.toFixed(1)}</span>
+              <span className="text-text-muted-steel">GAIN</span><span className="text-accent-amber">{r.gain.toFixed(1)} dB</span>
+            </div>
+            <p className="mt-2 text-[10px] uppercase text-text-muted-steel">Pro-Q 3 · EQ Eight · Logic Channel EQ</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => { navigator.clipboard.writeText(recipeText(q.title, r)); toast.success("Recipe copied"); }} className="mt-2 h-7 gap-1.5 border-surface-border text-[11px] text-text-lcd"><Copy className="h-3 w-3" />Copy recipe</Button>
+          </div>
+        </div> : <p className="mt-3 border-t border-surface-border pt-3 font-mono text-[10px] uppercase text-text-muted-steel">Arrangement move — no EQ prescription. Audition the build into the hook.</p>}
+      </li>; })}</ul>
     {!quests.length && <p className="text-sm text-text-muted-steel">No production quests in this report.</p>}
-    <p className="mt-4 text-[11px] text-text-muted-steel">Progress is saved on this device. Each preview plays 8 s, then stops on its own — or press Stop anytime.</p>
+    <p className="mt-4 text-[11px] text-text-muted-steel">Previews play 15 s. EQ prescriptions are starting-point suggestions applied live in your browser, not measured fault fixes. Target sections are inferred from your tagged arrangement.</p>
   </ToolFrame>;
 }
 
