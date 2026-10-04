@@ -136,7 +136,7 @@ const PERSONAS = [
 export function PersonaSimulator({ result, trackId }: { result: FullAnalysis; trackId: string | null }) {
   const p = usePrimaryHook(trackId);
   const secs = useSections(trackId);
-  const player = useJumpPlayer(trackId);
+  const player = useJumpPlayer(trackId, "persona");
   const [sel, setSel] = useState(0);
   const hook = hookOf(p, result);
   const total = totalOf(secs, hook);
@@ -147,9 +147,10 @@ export function PersonaSimulator({ result, trackId }: { result: FullAnalysis; tr
   const risk = hook.start <= persona.window ? null : persona.id === "scroller" ? Math.min(persona.window, intro || persona.window) : persona.window;
   const riskSec = risk != null ? secs.find(s => risk >= s.startSec && risk < s.endSec) : undefined;
   return <ToolFrame title="Persona simulator / skip-risk" tag="RULE-BASED ESTIMATE">
-    <div className="mb-5 grid gap-2 sm:grid-cols-3">{PERSONAS.map((x, i) => <Button key={x.id} type="button" variant="ghost" aria-pressed={sel === i} onClick={() => setSel(i)} className={`h-auto flex-col items-start rounded-sm border p-3 text-left hover:bg-surface-border ${sel === i ? "border-accent-cyan bg-accent-cyan/5 text-text-lcd" : "border-surface-border text-text-muted-steel"}`}><span className="text-sm">{x.name}</span><span className="font-mono text-[10px] uppercase">Patience ≈ {x.window}s</span></Button>)}</div>
-    <div className="relative mb-2 h-10 border border-surface-border bg-surface-base">
-      {secs.map((s, i) => <div key={i} className="absolute top-0 h-full border-l border-surface-border" style={{ left: `${s.startSec / total * 100}%` }}><span className="ml-1 font-mono text-[9px] uppercase text-text-muted-steel">{s.label}</span></div>)}
+    <NowPlaying player={player} />
+    <div className="mb-6 grid gap-2 sm:grid-cols-3">{PERSONAS.map((x, i) => <Button key={x.id} type="button" variant="ghost" aria-pressed={sel === i} onClick={() => { setSel(i); player.stop(); }} className={`h-auto flex-col items-start whitespace-normal rounded-sm border p-4 text-left hover:bg-surface-border ${sel === i ? "border-accent-cyan bg-accent-cyan/5 text-text-lcd" : "border-surface-border text-text-muted-steel"}`}><span className="text-sm">{x.name}</span><span className="font-mono text-[10px] uppercase">Patience ≈ {x.window}s</span></Button>)}</div>
+    <div className="relative mb-2 h-10 overflow-hidden rounded-sm border border-surface-border bg-surface-base">
+      {secs.map((s, i) => <div key={i} className="absolute top-0 h-full border-l border-surface-border" style={{ left: `${s.startSec / total * 100}%`, width: `${(s.endSec - s.startSec) / total * 100}%` }}><span className="ml-1 block truncate font-mono text-[9px] uppercase text-text-muted-steel">{s.label}</span></div>)}
       <div className="absolute top-0 h-full bg-accent-cyan/10" style={{ width: `${Math.min(persona.window, total) / total * 100}%` }} />
       <div className="absolute top-0 h-full bg-accent-amber/30" style={{ left: `${hook.start / total * 100}%`, width: `${Math.max(0.5, (hook.end - hook.start) / total * 100)}%` }} />
       {risk != null && <div className="absolute top-0 h-full w-0.5 bg-destructive" style={{ left: `${risk / total * 100}%` }} />}
@@ -158,13 +159,13 @@ export function PersonaSimulator({ result, trackId }: { result: FullAnalysis; tr
     <div className="grid gap-4 md:grid-cols-2">
       <div>
         <p className="font-mono text-[10px] uppercase text-text-muted-steel">Hook payoff gauge</p>
-        <p className="mt-1 font-mono text-3xl text-text-lcd">{payoff}<span className="text-sm text-text-muted-steel"> / 100</span></p>
-        <div className="mt-2 h-1.5 bg-surface-border"><div className={`h-full ${payoff >= 60 ? "bg-accent-cyan" : "bg-accent-amber"}`} style={{ width: `${payoff}%` }} /></div>
+        <p className="studio-lcd mt-2 inline-block font-mono text-3xl tabular-nums text-text-lcd">{payoff}<span className="text-sm text-text-muted-steel"> / 100</span></p>
+        <div className="mt-3"><LedMeter value={payoff} amber={payoff < 60} /></div>
       </div>
       <div className="text-sm leading-relaxed text-text-lcd">
         <p className="text-text-muted-steel">{persona.desc}</p>
         <p className="mt-2">{risk == null ? `Your hook lands at ${formatTime(hook.start)}, inside this listener's window. Low skip risk.` : `Skip risk around ${formatTime(risk)}${riskSec ? ` (${riskSec.label})` : ""} — the hook only arrives at ${formatTime(hook.start)}. Tease it earlier.`}</p>
-        <div className="mt-3 flex flex-wrap gap-2">{risk != null && <JumpButton t={risk} player={player} label={`Hear ${formatTime(risk)}`} />}<JumpButton t={hook.start} player={player} label={`Hear hook ${formatTime(hook.start)}`} /></div>
+        <div className="mt-4 flex flex-wrap gap-2">{risk != null && <JumpButton id="risk" t={risk} player={player} label={`Hear ${formatTime(risk)}`} />}<JumpButton id="hook" t={hook.start} player={player} label={`Hear hook ${formatTime(hook.start)}`} /></div>
       </div>
     </div>
   </ToolFrame>;
@@ -180,7 +181,7 @@ const PLATFORMS = [
 export function PlatformClipTool({ result, trackId }: { result: FullAnalysis; trackId: string | null }) {
   const p = usePrimaryHook(trackId);
   const secs = useSections(trackId);
-  const player = useJumpPlayer(trackId);
+  const player = useJumpPlayer(trackId, "platform");
   const [sel, setSel] = useState(0);
   const hook = hookOf(p, result);
   const total = totalOf(secs, hook);
@@ -193,20 +194,21 @@ export function PlatformClipTool({ result, trackId }: { result: FullAnalysis; tr
   const save = Math.round(fitFromAI && fitFromAI.score >= 2 ? fitFromAI.score * 0.6 + containment * 0.4 : containment);
   const text = `${plat.name} clip: ${formatTime(clip.start)} – ${formatTime(clip.end)} (${plat.len}s)`;
   return <ToolFrame title="Platform clip markers" tag="HOOK-BASED SUGGESTION">
-    <div className="mb-5 grid gap-2 sm:grid-cols-3">{PLATFORMS.map((x, i) => <Button key={x.id} type="button" variant="ghost" aria-pressed={sel === i} onClick={() => setSel(i)} className={`h-auto flex-col items-start rounded-sm border p-3 text-left hover:bg-surface-border ${sel === i ? "border-accent-cyan bg-accent-cyan/5 text-text-lcd" : "border-surface-border text-text-muted-steel"}`}><span className="text-sm">{x.name}</span><span className="font-mono text-[10px] uppercase">{x.len}s clip</span></Button>)}</div>
-    <div className="relative mb-5 h-8 border border-surface-border bg-surface-base">
+    <NowPlaying player={player} />
+    <div className="mb-6 grid gap-2 sm:grid-cols-3">{PLATFORMS.map((x, i) => <Button key={x.id} type="button" variant="ghost" aria-pressed={sel === i} onClick={() => { setSel(i); player.stop(); }} className={`h-auto flex-col items-start whitespace-normal rounded-sm border p-4 text-left hover:bg-surface-border ${sel === i ? "border-accent-cyan bg-accent-cyan/5 text-text-lcd" : "border-surface-border text-text-muted-steel"}`}><span className="text-sm">{x.name}</span><span className="font-mono text-[10px] uppercase">{x.len}s clip</span></Button>)}</div>
+    <div className="relative mb-6 h-8 overflow-hidden rounded-sm border border-surface-border bg-surface-base">
       <div className="absolute top-0 h-full bg-accent-amber/25" style={{ left: `${hook.start / total * 100}%`, width: `${(hook.end - hook.start) / total * 100}%` }} />
       <div className="absolute top-0 h-full border-2 border-accent-cyan" style={{ left: `${clip.start / total * 100}%`, width: `${(clip.end - clip.start) / total * 100}%` }} />
     </div>
     <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
       <div>
-        <p className="font-mono text-2xl text-text-lcd">{formatTime(clip.start)} – {formatTime(clip.end)}</p>
-        <p className="mt-1 text-sm text-text-muted-steel">{plat.note}{isDrop && plat.len === 15 ? " Ends on the drop to leave viewers wanting more." : ""}</p>
-        <p className="mt-3 font-mono text-[10px] uppercase text-text-muted-steel">Save potential (hook coverage{fitFromAI ? " + AI fit" : ""})</p>
-        <div className="mt-1 flex items-center gap-3"><div className="h-1.5 flex-1 bg-surface-border"><div className="h-full bg-accent-cyan" style={{ width: `${save}%` }} /></div><span className="font-mono text-sm text-text-lcd">{save}/100</span></div>
+        <p className="studio-lcd inline-block font-mono text-2xl tabular-nums text-text-lcd">{formatTime(clip.start)} – {formatTime(clip.end)}</p>
+        <p className="mt-2 text-sm text-text-muted-steel">{plat.note}{isDrop && plat.len === 15 ? " Ends on the drop to leave viewers wanting more." : ""}</p>
+        <p className="mt-4 font-mono text-[10px] uppercase text-text-muted-steel">Save potential (hook coverage{fitFromAI ? " + AI fit" : ""})</p>
+        <div className="mt-2 flex items-center gap-3"><div className="flex-1"><LedMeter value={save} /></div><span className="font-mono text-sm tabular-nums text-text-lcd">{save}/100</span></div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <JumpButton t={clip.start} player={player} label="Preview clip" />
+        <JumpButton id={plat.id} t={clip.start} player={player} len={plat.len} label="Preview clip" />
         <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 border-surface-border text-text-lcd" onClick={() => { navigator.clipboard.writeText(text); toast.success("Clip timestamps copied"); }}><Copy className="h-3 w-3" />Copy timestamps</Button>
       </div>
     </div>
@@ -218,7 +220,7 @@ const parseTime = (s: string) => { const m = s.match(/(\d{1,2}):(\d{2})/); retur
 
 export function ProductionQuests({ result, trackId }: { result: FullAnalysis; trackId: string | null }) {
   const p = usePrimaryHook(trackId);
-  const player = useJumpPlayer(trackId);
+  const player = useJumpPlayer(trackId, "quest");
   const hook = hookOf(p, result);
   const quests = useMemo(() => {
     const q: { title: string; detail: string; priority: string; t: number }[] = result.improvements.map((imp) => ({ title: imp.area as string, detail: imp.suggestion, priority: imp.priority, t: parseTime(imp.suggestion) ?? hook.start }));
@@ -229,14 +231,15 @@ export function ProductionQuests({ result, trackId }: { result: FullAnalysis; tr
   const count = done.filter(i => i < quests.length).length;
   const pct = quests.length ? Math.round(count / quests.length * 100) : 0;
   return <ToolFrame title="DAW production quests" tag={`${count}/${quests.length} ${pct === 100 ? "READY FOR MASTER" : "COMPLETE"}`}>
-    <div className="mb-4 h-1.5 bg-surface-border"><div className="h-full bg-accent-cyan transition-[width]" style={{ width: `${pct}%` }} /></div>
-    <ul className="space-y-2">{quests.map((q, i) => { const d = done.includes(i); return <li key={i} className={`flex flex-col gap-3 rounded-sm border p-3 sm:flex-row sm:items-start ${d ? "border-accent-cyan/40 opacity-70" : "border-surface-border"}`}>
+    <NowPlaying player={player} />
+    <div className="mb-4"><LedMeter value={pct} /></div>
+    <ul className="space-y-2">{quests.map((q, i) => { const d = done.includes(i); return <li key={i} className={`flex flex-col gap-3 rounded-sm border p-4 sm:flex-row sm:items-start ${d ? "border-accent-cyan/40 opacity-70" : "border-surface-border"}`}>
       <button type="button" aria-pressed={d} aria-label={d ? "Mark not done" : "Mark done"} onClick={() => setDone(d ? done.filter(n => n !== i) : [...done, i])} className="mt-0.5 shrink-0">{d ? <Check className="h-5 w-5 text-accent-cyan" /> : <Circle className="h-5 w-5 text-text-muted-steel" />}</button>
       <div className="min-w-0 flex-1"><p className={`text-sm text-text-lcd ${d ? "line-through" : ""}`}>{q.title} {q.priority === "high" && <StatusPill tone="amber">HIGH</StatusPill>}</p><p className="mt-1 text-xs leading-relaxed text-text-muted-steel">{q.detail}</p></div>
-      <JumpButton t={q.t} player={player} />
+      <JumpButton id={String(i)} t={q.t} player={player} />
     </li>; })}</ul>
     {!quests.length && <p className="text-sm text-text-muted-steel">No production quests in this report.</p>}
-    <p className="mt-3 text-[11px] text-text-muted-steel">Progress is saved on this device. Jump plays 8 s from the quest's timestamp (or your hook).</p>
+    <p className="mt-4 text-[11px] text-text-muted-steel">Progress is saved on this device. Each preview plays 8 s, then stops on its own — or press Stop anytime.</p>
   </ToolFrame>;
 }
 

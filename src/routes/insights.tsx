@@ -161,8 +161,8 @@ function Insights() {
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
           {/* Stepper */}
-          <aside className="lg:sticky lg:top-20 lg:self-start">
-            <ol className="grid grid-cols-3 gap-1 rounded-md border border-surface-border bg-surface-panel p-2 lg:block lg:space-y-1">
+          <aside className="sticky top-14 z-30 -mx-6 bg-surface-base/95 px-6 py-2 backdrop-blur lg:top-20 lg:mx-0 lg:self-start lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+            <ol className="grid grid-cols-6 gap-1 rounded-sm border border-surface-border bg-surface-panel p-1 sm:p-2 lg:block lg:space-y-1">
               {PHASES.map((p, i) => {
                 const Icon = p.icon;
                 const isActive = i === activeIdx;
@@ -182,7 +182,7 @@ function Insights() {
                           <div className="hidden text-[11px] uppercase text-muted-foreground/80 lg:block">
                           Phase {i + 1}
                         </div>
-                        <div className={isActive ? "font-medium text-text-lcd" : ""}>{p.label}</div>
+                        <div className={`hidden truncate sm:block ${isActive ? "font-medium text-text-lcd" : ""}`}>{p.label}</div>
                       </div>
                     </Button>
                   </li>
