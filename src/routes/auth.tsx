@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Mail, ArrowRight, AlertCircle, CheckCircle2, RotateCw, Shield } from "lucide-react";
 import { Logo } from "@/components/Logo";
+import { StudioConnecting } from "@/components/StudioConnecting";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 
@@ -29,12 +30,17 @@ function AuthPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(0);
   const refs = useRef<(HTMLInputElement | null)[]>([]);
+  const [hydrating, setHydrating] = useState(true);
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (active && data.session) navigate({ to: "/sign-in-complete", replace: true });
-    });
+    supabase.auth.getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        if (data.session) navigate({ to: "/sign-in-complete", replace: true });
+        else setHydrating(false);
+      })
+      .catch(() => { if (active) setHydrating(false); }); // stale/missing session: just show the form
     return () => {
       active = false;
     };
@@ -121,6 +127,7 @@ function AuthPage() {
     else refs.current[text.length]?.focus();
   }
 
+  if (hydrating) return <StudioConnecting />;
   return (
     <div className="flex min-h-screen flex-col">
       <header className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-6">

@@ -16,6 +16,8 @@ export type TrackScrubberProps = {
   seedLabel?: string;
   compact?: boolean;
   onTimeChange?: (t: number, duration: number, playing: boolean) => void;
+  /** When set, the hook window loops and changing this key glides playback to the new window without stopping. */
+  retargetKey?: string;
 };
 
 export function formatTime(sec: number) {
@@ -23,6 +25,15 @@ export function formatTime(sec: number) {
   const m = Math.floor(sec / 60);
   const s = Math.floor(sec % 60);
   return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+/** Seek with a short volume dip so the jump doesn't click. */
+function softSeek(el: HTMLAudioElement, t: number) {
+  const vol = el.volume;
+  el.volume = 0;
+  try { el.currentTime = t; } catch { /* not ready */ }
+  window.setTimeout(() => { el.volume = Math.max(vol * 0.5, 0); }, 5);
+  window.setTimeout(() => { el.volume = vol; }, 12);
 }
 
 export function TrackScrubber({
@@ -35,6 +46,7 @@ export function TrackScrubber({
   seedLabel = "unmute",
   compact = false,
   onTimeChange,
+  retargetKey,
 }: TrackScrubberProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -50,6 +62,17 @@ export function TrackScrubber({
 
   const safeStart = Math.max(0, Math.min(hookStart, Math.max(0, duration - 1)));
   const safeEnd = Math.max(safeStart + 1, Math.min(hookEnd, duration));
+
+  // Retarget the loop without stopping the transport: when the audition window changes mid-playback, glide to its start.
+  const lastKey = useRef(retargetKey);
+  useEffect(() => {
+    if (retargetKey === undefined || lastKey.current === retargetKey) return;
+    lastKey.current = retargetKey;
+    const el = audioRef.current;
+    if (el && !el.paused) softSeek(el, safeStart);
+    else if (el) { try { el.currentTime = safeStart; } catch { /* not ready */ } }
+    setHead(safeStart);
+  }, [retargetKey, safeStart]);
 
   // Reset when the source changes.
   useEffect(() => {
@@ -75,8 +98,8 @@ export function TrackScrubber({
       setError(null);
     };
     const onTime = () => {
-      if (loopHook && el.currentTime >= safeEnd - 0.03) {
-        el.currentTime = safeStart;
+      if ((loopHook || retargetKey !== undefined) && !el.paused && el.currentTime >= safeEnd - 0.03) {
+        softSeek(el, safeStart);
         setHead(safeStart);
         return;
       }
@@ -116,7 +139,7 @@ export function TrackScrubber({
       el.removeEventListener("ended", onEnded);
       el.removeEventListener("error", onError);
     };
-  }, [audioUrl, loopHook, safeStart, safeEnd]);
+  }, [audioUrl, loopHook, safeStart, safeEnd, retargetKey]);
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.muted = muted;
