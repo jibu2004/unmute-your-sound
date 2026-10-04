@@ -1,10 +1,11 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Sparkles, ArrowLeft, ArrowRight, Zap, AlertCircle } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { TrackScrubber, formatTime } from "@/components/TrackScrubber";
 import type { FullAnalysis } from "@/lib/analysis-types";
 import { getAnalysisResult, getLatestAnalysis, getTrackAudioUrl } from "@/lib/analysis.functions";
+import { recoverSession, sessionLost } from "@/lib/session-guard";
 
 export const Route = createFileRoute("/hook")({
   validateSearch: (s: Record<string, unknown>): { job?: string } => ({
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/hook")({
 });
 
 function HookPage() {
+  const navigate = useNavigate();
   const search = Route.useSearch();
   const [analysis, setAnalysis] = useState<FullAnalysis | null>(null);
   const [trackName, setTrackName] = useState<string>("Untitled track");
@@ -52,7 +54,8 @@ function HookPage() {
         else setLoadError("The audio file for this track is missing from storage.");
       } catch (err) {
         if (!active) return;
-        setLoadError(err instanceof Error ? err.message : "Couldn't load this track's audio.");
+        if (sessionLost(err)) void recoverSession(navigate);
+        else setLoadError(err instanceof Error ? err.message : "Couldn't load this track's audio.");
       } finally {
         if (active) setLoading(false);
       }

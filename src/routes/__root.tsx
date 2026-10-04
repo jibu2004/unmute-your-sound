@@ -24,6 +24,28 @@ function NotFoundComponent() {
   );
 }
 
+function ErrorComponent({ error }: { error: Error }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+      <div className="max-w-md text-center">
+        <h1 className="text-5xl font-bold text-foreground">Signal lost</h1>
+        <p className="mt-4 text-sm text-muted-foreground">
+          Something interrupted this page. Your recordings and reports are safe — try again from the start.
+        </p>
+        <p className="mt-2 font-mono text-xs text-muted-foreground/70">{error.message}</p>
+        <div className="mt-6">
+          <Link
+            to="/"
+            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            Go home
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export const Route = createRootRoute({
   head: () => ({
     meta: [
@@ -49,6 +71,7 @@ export const Route = createRootRoute({
   }),
   shellComponent: RootShell,
   component: RootComponent,
+  errorComponent: ErrorComponent,
   notFoundComponent: NotFoundComponent,
 });
 

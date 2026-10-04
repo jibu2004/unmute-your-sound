@@ -1,10 +1,11 @@
-import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { createFileRoute, Link, useParams, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, useCallback } from "react";
 import { Loader2, CheckCircle2, AlertCircle, RotateCcw } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { supabase } from "@/integrations/supabase/client";
 import { retryAnalysisJob } from "@/lib/tracks.functions";
 import { getTrackAudioUrl, runAnalysisJob } from "@/lib/analysis.functions";
+import { recoverSession, sessionLost } from "@/lib/session-guard";
 import { processAudio } from "@/lib/audio-processor";
 import { Button } from "@/components/ui/button";
 
@@ -42,6 +43,7 @@ type Job = {
 };
 
 function AnalysisPage() {
+  const navigate = useNavigate();
   const { jobId } = useParams({ from: "/_authenticated/analysis/$jobId" });
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,6 +101,10 @@ function AnalysisPage() {
       await load();
       if (!result.ok) setError(result.error || "Analysis is unavailable right now. Please retry shortly.");
     } catch (err) {
+      if (sessionLost(err)) {
+        void recoverSession(navigate);
+        return;
+      }
       setError(err instanceof Error ? err.message : "Retry failed.");
     } finally {
       setRetrying(false);

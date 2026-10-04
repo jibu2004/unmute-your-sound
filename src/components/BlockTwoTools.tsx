@@ -228,7 +228,7 @@ const RX: Record<Exclude<Kind, "pacing">, Rx> = {
 };
 const classify = (s: string): Kind => {
   const t = s.toLowerCase();
-  if (/harsh|sibil|bright|cymbal|hi-?hat|high[- ]end|treble|brittle|ess/.test(t)) return "harsh";
+  if (/harsh|sibil|bright|cymbal|hi-?hat|high[- ]end|treble|brittle|glare|sizzl|pierc|fizz|screech|ear[- ]fatig/.test(t)) return "harsh";
   if (/low[- ]end|bass|sub|mud|kick|boom/.test(t)) return "low";
   if (/pac|tempo|bpm|build|arrang|intro|structure|transition|riser|energy/.test(t)) return "pacing";
   return "mix";

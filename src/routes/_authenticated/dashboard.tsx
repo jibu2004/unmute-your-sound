@@ -4,6 +4,7 @@ import { Plus, Music4, Trash2, Loader2, RefreshCw } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { supabase } from "@/integrations/supabase/client";
 import { deleteTrack } from "@/lib/tracks.functions";
+import { recoverSession, sessionLost, trackMissing } from "@/lib/session-guard";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -54,7 +55,16 @@ function DashboardPage() {
       await deleteTrack({ data: { trackId } });
       setRows((prev) => prev?.filter((r) => r.id !== trackId) ?? null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete track.");
+      if (sessionLost(err)) {
+        void recoverSession(navigate);
+        return;
+      }
+      if (trackMissing(err)) {
+        setError("This track is no longer in your library. Refreshing your list…");
+        await load();
+      } else {
+        setError(err instanceof Error ? err.message : "Could not delete track.");
+      }
     } finally {
       setDeleting(null);
     }
