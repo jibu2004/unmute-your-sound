@@ -5,6 +5,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { supabase } from "@/integrations/supabase/client";
 import { retryAnalysisJob } from "@/lib/tracks.functions";
 import { getTrackAudioUrl, runAnalysisJob } from "@/lib/analysis.functions";
+import { recoverSession, sessionLost } from "@/lib/session-guard";
 import { processAudio } from "@/lib/audio-processor";
 import { Button } from "@/components/ui/button";
 

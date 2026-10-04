@@ -54,7 +54,8 @@ function HookPage() {
         else setLoadError("The audio file for this track is missing from storage.");
       } catch (err) {
         if (!active) return;
-        setLoadError(err instanceof Error ? err.message : "Couldn't load this track's audio.");
+        if (sessionLost(err)) void recoverSession(navigate);
+        else setLoadError(err instanceof Error ? err.message : "Couldn't load this track's audio.");
       } finally {
         if (active) setLoading(false);
       }
