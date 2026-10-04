@@ -212,7 +212,7 @@ function Insights() {
             {active.key === "audience" && <AudiencePhase result={result} trackId={data.trackId} />}
             {active.key === "platforms" && <PlatformsPhase result={result} trackId={data.trackId} />}
             {active.key === "improvements" && <ImprovementsPhase result={result} trackId={data.trackId} />}
-            {active.key === "consistency" && <ConsistencyPhase result={result} trackId={data.trackId} trackTitle={input.trackName} />}
+            {active.key === "consistency" && <ConsistencyPhase result={result} trackId={data.trackId} trackTitle={input.trackName} audio={data.audio ?? null} />}
 
             <div className="mt-10 flex items-center justify-between">
               {prev ? (

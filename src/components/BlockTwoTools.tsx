@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Circle, Copy, Download, Play, Square } from "lucide-react";
 import { toast } from "sonner";
 import type { FullAnalysis } from "@/lib/analysis-types";
+import type { AudioMetrics } from "@/lib/audio-metrics";
 import { getTrackAudioUrl } from "@/lib/analysis.functions";
 import { formatTime } from "@/components/TrackScrubber";
 import { Button } from "@/components/ui/button";
@@ -244,7 +245,7 @@ export function ProductionQuests({ result, trackId }: { result: FullAnalysis; tr
 }
 
 /* ---------------- Phase 6: Release runway ---------------- */
-export function ReleaseRunway({ result, trackId, trackTitle }: { result: FullAnalysis; trackId: string | null; trackTitle: string }) {
+export function ReleaseRunway({ result, trackId, trackTitle, audio = null }: { result: FullAnalysis; trackId: string | null; trackTitle: string; audio?: AudioMetrics | null }) {
   const p = usePrimaryHook(trackId);
   const secs = useSections(trackId);
   const hook = hookOf(p, result);
@@ -258,21 +259,44 @@ export function ReleaseRunway({ result, trackId, trackTitle }: { result: FullAna
     { d: -14, t: `Tease the 15s cut (${cut})`, n: "Post on TikTok / Reels / Shorts; caption around the hook." },
     { d: -7, t: "Second teaser + behind-the-scenes", n: "Show how the hook was made." },
     { d: 0, t: "Release day — full track + visualizer", n: "Push the pre-save audience to stream." },
-    { d: 7, t: "Follow-up content with the hook", n: result.consistency.retentionTip },
+    { d: 7, t: "Follow-up content with the hook", n: result.consistency?.retentionTip || "Keep posting the hook moment." },
   ];
   const base = date ? new Date(date + "T00:00:00") : null;
   const fmt = (d: number) => base ? new Date(base.getTime() + d * 864e5).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : d === 0 ? "Release" : `${d > 0 ? "+" : ""}${d / 7}w`;
   const brief = () => {
-    const lines = [
-      `UNMUTE PRODUCTION BRIEF — ${trackTitle}`, "",
-      `Primary hook: ${formatTime(hook.start)}–${formatTime(hook.end)}${p?.archetype ? ` (${p.archetype})` : ""}`, `15s cut: ${cut}`, "",
-      "Arrangement:", ...secs.map(s => `  ${formatTime(s.startSec)}–${formatTime(s.endSec)}  ${s.label}`), "",
-      "Action items:", ...result.improvements.map(i => `  [${i.priority}] ${i.area}: ${i.suggestion}`), "",
-      `Release runway${date ? ` (release ${date})` : ""}:`, ...steps.map(s => `  ${fmt(s.d)}  ${s.t}`), "",
-      "Note: hook and arrangement are producer-confirmed; scores and advice are AI/rule-based guidance, not measured listener data.",
-    ];
-    const blob = new Blob([lines.join("\n")], { type: "text/plain" });
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${trackTitle.replace(/[^\w-]+/g, "_") || "track"}_brief.txt`; a.click(); URL.revokeObjectURL(a.href);
+    try {
+      const num = (v: number | null | undefined, unit: string, dp = 1) => typeof v === "number" && Number.isFinite(v) ? `${v.toFixed(dp)} ${unit}` : "-- (not measured)";
+      const txt = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "--");
+      const quests: { title: string; detail: string; priority: string }[] = [
+        ...(result.telemetry?.critical_flag ? [{ title: txt(result.telemetry.critical_flag.headline), detail: txt(result.telemetry.critical_flag.tactical_action), priority: "high" }] : []),
+        ...(result.improvements ?? []).map(i => ({ title: txt(i.area), detail: txt(i.suggestion), priority: txt(i.priority) })),
+      ];
+      let done: number[] = [];
+      try { const s = localStorage.getItem(lsKey("quests", trackId)); if (s) done = JSON.parse(s); } catch { /* ignore */ }
+      const dur = Math.max(0, hook.end - hook.start);
+      const lines = [
+        `UNMUTE PRODUCTION BRIEF — ${txt(trackTitle)}`, `Generated ${new Date().toLocaleString()}`, "",
+        "MEASURED AUDIO (browser DSP)",
+        `  Tempo:            ${num(audio?.bpm, "BPM", 0)}`,
+        `  Key:              ${audio?.musicalKey ? audio.musicalKey : "-- (not measured)"}`,
+        `  Integrated LUFS:  ${num(audio?.integratedLufs, "LUFS")}`,
+        `  True peak:        ${num(audio?.truePeakDbtp, "dBTP")}`, "",
+        "PRIMARY HOOK",
+        `  Archetype:  ${p?.archetype ?? "-- (not committed; using detected hook)"}`,
+        `  Window:     ${formatTime(hook.start)}–${formatTime(hook.end)} (${dur.toFixed(1)} s)`,
+        `  15s cut:    ${cut}`, "",
+        "ARRANGEMENT",
+        ...(secs.length ? secs.map(s => `  ${formatTime(s.startSec)}–${formatTime(s.endSec)}  ${txt(s.label)}`) : ["  -- (no sections tagged)"]), "",
+        `DAW ACTIONS (${done.filter(i => i < quests.length).length}/${quests.length} done)`,
+        ...(quests.length ? quests.map((q, i) => `  [${done.includes(i) ? "x" : " "}] [${q.priority}] ${q.title}: ${q.detail}`) : ["  -- (none)"]), "",
+        `RELEASE RUNWAY${date ? ` (release ${date})` : " (no date set)"}`, ...steps.map(s => `  ${fmt(s.d)}  ${s.t}`), "",
+        "Note: measured values come from the browser; hook and arrangement are producer-confirmed; scores and advice are AI/rule-based guidance, not listener data.",
+      ];
+      const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${(trackTitle || "").replace(/[^\w-]+/g, "_") || "track"}_brief.txt`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch { toast.error("Could not create the brief."); }
   };
   return <ToolFrame title="Release runway planner" tag="PLAN / NOT FORECAST">
     <div className="mb-5 flex flex-wrap items-end gap-3">

@@ -52,9 +52,17 @@ export function StemMixer({ audio, playing }: { audio: HTMLAudioElement | null; 
   useEffect(() => {
     if (!audio) return;
     try { graph.current = build(audio); setError(null); } catch { setError("The stem mixer isn't supported in this browser."); }
-    const resume = () => { void graph.current?.ctx.resume(); };
+    const resume = () => { void graph.current?.ctx.resume().catch(() => {}); };
     audio.addEventListener("play", resume);
-    return () => audio.removeEventListener("play", resume);
+    return () => {
+      audio.removeEventListener("play", resume);
+      // Leaving the page: stop sound and release the audio engine so nothing keeps playing.
+      try { audio.pause(); } catch { /* ignore */ }
+      const g = graphs.get(audio);
+      if (g && g.ctx.state !== "closed") void g.ctx.close().catch(() => {});
+      graphs.delete(audio);
+      graph.current = null;
+    };
   }, [audio]);
 
   useEffect(() => {
