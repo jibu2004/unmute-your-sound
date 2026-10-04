@@ -134,6 +134,12 @@ function detect(kind: Archetype, r: Env | null, total: number, chorus: Win, secs
   if (tagged) return tagged;
   if (!r || kind === "chorus") return kind === "chorus" || !r ? { ...chorusDet(), found: kind === "chorus", note: r ? "harmonic recurrence window" : "waiting for audio" } : chorusDet();
   const away = (x: number) => x < chorus.start - 8 || x > chorus.end + 8;
+  // Last resort: a window at a fixed, archetype-specific position away from the chorus — never the chorus itself.
+  const distinct = (k: Archetype, note: string): Detection => {
+    const pos = k === "drop" ? 0.25 : k === "breakdown" ? 0.65 : 0.55;
+    let s = total * pos; if (!away(s)) s = chorus.end + 10 < total - 30 ? chorus.end + 10 : Math.max(0, chorus.start - 40);
+    const a = fit(s, 28); return { a, b: bInside(a, total, "start"), found: false, note };
+  };
   if (kind === "drop") {
     let best = -1, bestV = 0;
     for (let x = 14; x + 10 <= total; x += 0.25) {
@@ -143,7 +149,14 @@ function detect(kind: Archetype, r: Env | null, total: number, chorus: Win, secs
       const v = jump + 0.5 * Math.max(0, ramp) + (away(x) ? 0.3 : 0);
       if (v > bestV) { bestV = v; best = x; }
     }
-    if (best < 0) return { ...chorusDet(), found: false, note: "no build-and-release contour found" };
+    if (best < 0) {
+      // Relaxed pass: largest positive jump anywhere outside the chorus.
+      let bx = -1, bv = -Infinity;
+      for (let x = 14; x + 10 <= total; x += 0.5) { const v = db(envMean(r, x, x + 4), envMean(r, x - 2, x)) + (away(x) ? 1 : 0); if (v > bv) { bv = v; bx = x; } }
+      if (bx < 0) return distinct("drop", "no build-and-release contour found");
+      const a: Win = { start: r1(Math.max(0, bx - 16)), end: r1(Math.min(total, bx + 12)) };
+      return { a, b: bInside(a, total, bx - 12), found: false, note: `weak lift at ${formatTime(bx)}` };
+    }
     const x = snapToOnset(r, best, 1, 1);
     const a: Win = { start: r1(Math.max(0, x - 16)), end: r1(Math.min(total, x + 12)) };
     return { a, b: bInside(a, total, x - 12), found: true, note: `strongest relative lift at ${formatTime(x)} (+${bestV.toFixed(1)})` };
@@ -156,7 +169,14 @@ function detect(kind: Archetype, r: Env | null, total: number, chorus: Win, secs
       const d = db(before, after) + (x > total * 0.4 ? 0.5 : 0);
       if (d > bestDrop) { bestDrop = d; best = x; }
     }
-    if (best < 0 || bestDrop < 1) return { ...chorusDet(), found: false, note: "no relative energy cut found" };
+    if (best < 0 || bestDrop < 1) {
+      // Relaxed pass: quietest 20 s stretch after 30% of the track, before the final 10%.
+      let qs = -1, qv = Infinity;
+      for (let s = total * 0.3; s + 20 <= total * 0.92; s += 0.5) { const v = envMean(r, s, s + 20); if (v < qv) { qv = v; qs = s; } }
+      if (qs < 0) return distinct("breakdown", "no relative energy cut found");
+      const a = fit(snapToOnset(r, qs, 2, 1), 30);
+      return { a, b: bInside(a, total, "start"), found: false, note: `quietest stretch at ${formatTime(a.start)}` };
+    }
     const x = snapToOnset(r, best, 2, 1);
     const a = fit(x, 30);
     return { a, b: bInside(a, total, "start"), found: true, note: `sharpest relative cut at ${formatTime(x)}` };
@@ -165,7 +185,7 @@ function detect(kind: Archetype, r: Env | null, total: number, chorus: Win, secs
   const score = (s: number, len: number) => (envMean(r, s, s + len) / (r.mean || 1)) * (meanOf(r.bright, r.rate, s, s + len) / (r.brightMean || 1));
   let best = -1, bestV = 0;
   for (let s = 10; s + 20 <= total - 5; s += 0.5) { const v = score(s, 20) * (away(s) ? 1.05 : 1); if (v > bestV) { bestV = v; best = s; } }
-  if (best < 0) return { ...chorusDet(), found: false, note: "no upper-mid peak found" };
+  if (best < 0) return distinct("climax", "no upper-mid peak found");
   const st = snapToOnset(r, best, 4, 2);
   const a = fit(st, 28);
   let bs = a.start, bv = -1;
@@ -322,7 +342,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
           {slider("Candidate A end", candA.end, 3, total, v => { setActive("A"); persistArc({ start: candA.start, end: Math.max(v, candA.start + 3) }); })}
         </div>
         <div className="mb-4 flex flex-col gap-2 sm:flex-row">{toggle("A", meta.aLabel)}{toggle("B", meta.bLabel)}</div>
-        <TrackScrubber key={`${active}-${kind}`} audioUrl={audioUrl} loading={loading} hookStart={start} hookEnd={end} fallbackDuration={total} seedLabel={trackTitle + hook.hookLine} emptyMessage="Audio is unavailable for this recording." />
+        <TrackScrubber retargetKey={`${active}-${kind}`} audioUrl={audioUrl} loading={loading} hookStart={start} hookEnd={end} fallbackDuration={total} seedLabel={trackTitle + hook.hookLine} emptyMessage="Audio is unavailable for this recording." />
         <div className="mt-6 border border-surface-border bg-surface-panel p-4">
           <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate B · {meta.bLabel}</p><Button size="sm" variant="ghost" onClick={() => saveMem(kind, { a: mem[kind]?.a })}>Reset B</Button></div>
           {slider("Candidate B start", candB.start, 0, Math.max(1, total - 3), setBStart)}
