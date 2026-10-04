@@ -24,43 +24,92 @@ function useSections(trackId: string | null) {
   return secs;
 }
 
-/** Lightweight jump player: plays an 8 s preview from any timestamp. */
-function useJumpPlayer(trackId: string | null) {
-  const audio = useRef<HTMLAudioElement | null>(null);
-  const timer = useRef<number | null>(null);
-  const [playingAt, setPlayingAt] = useState<number | null>(null);
-  useEffect(() => () => { audio.current?.pause(); if (timer.current) clearTimeout(timer.current); }, []);
-  const stop = () => { audio.current?.pause(); if (timer.current) clearTimeout(timer.current); setPlayingAt(null); };
-  const jump = async (t: number, len = 8) => {
-    if (!trackId) { toast.error("Audio is unavailable for this recording."); return; }
-    try {
-      if (!audio.current) { const { url } = await getTrackAudioUrl({ data: { trackId } }); audio.current = new Audio(url ?? ""); if (!url) throw new Error("no url"); }
-      const a = audio.current;
-      a.currentTime = Math.max(0, t);
-      await a.play();
-      setPlayingAt(t);
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = window.setTimeout(stop, len * 1000);
-    } catch { toast.error("Could not play this moment."); }
-  };
-  return { jump, stop, playingAt };
+/** One shared preview player for the whole page, so previews never overlap or keep playing unseen. */
+type PreviewState = { key: string | null; at: number | null };
+const preview = { audio: null as HTMLAudioElement | null, trackId: null as string | null, timer: 0, token: 0, state: { key: null, at: null } as PreviewState, subs: new Set<(s: PreviewState) => void>() };
+const emit = (s: PreviewState) => { preview.state = s; preview.subs.forEach(f => f(s)); };
+export function stopPreview() {
+  preview.token++;
+  if (preview.timer) clearTimeout(preview.timer);
+  preview.timer = 0;
+  try { preview.audio?.pause(); } catch { /* ignore */ }
+  if (preview.state.key !== null) emit({ key: null, at: null });
+}
+async function playPreview(trackId: string, key: string, t: number, len: number) {
+  stopPreview();
+  const token = preview.token;
+  try {
+    if (!preview.audio || preview.trackId !== trackId) {
+      const { url } = await getTrackAudioUrl({ data: { trackId } });
+      if (!url) throw new Error("no url");
+      if (token !== preview.token) return;
+      preview.audio?.pause();
+      preview.audio = new Audio(url); preview.trackId = trackId;
+      preview.audio.addEventListener("ended", stopPreview);
+    }
+    const a = preview.audio;
+    a.currentTime = Math.max(0, t);
+    await a.play();
+    if (token !== preview.token) { a.pause(); return; }
+    emit({ key, at: t });
+    preview.timer = window.setTimeout(stopPreview, len * 1000);
+  } catch (e) {
+    if (token === preview.token && !(e instanceof DOMException && e.name === "AbortError")) toast.error("Could not play this moment.");
+  }
+}
+function usePreviewState() {
+  const [s, setS] = useState<PreviewState>(preview.state);
+  useEffect(() => { preview.subs.add(setS); return () => { preview.subs.delete(setS); }; }, []);
+  return s;
 }
 
-function JumpButton({ t, player, label }: { t: number; player: ReturnType<typeof useJumpPlayer>; label?: string }) {
-  const on = player.playingAt === t;
-  return <Button type="button" size="sm" variant="outline" onClick={() => on ? player.stop() : player.jump(t)} className={`h-8 shrink-0 gap-1.5 border-surface-border font-mono text-[11px] ${on ? "border-accent-cyan text-accent-cyan" : "text-text-lcd"}`}>
-    {on ? <Square className="h-3 w-3" /> : <Play className="h-3 w-3" />}{label ?? formatTime(t)}
+function useJumpPlayer(trackId: string | null, scope: string) {
+  const state = usePreviewState();
+  // Stop on unmount (phase switch) and when the tab is hidden.
+  useEffect(() => {
+    const vis = () => { if (document.hidden) stopPreview(); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { document.removeEventListener("visibilitychange", vis); if (preview.state.key?.startsWith(scope + ":")) stopPreview(); };
+  }, [scope]);
+  const jump = (id: string, t: number, len = 8) => {
+    if (!trackId) { toast.error("Audio is unavailable for this recording."); return; }
+    void playPreview(trackId, `${scope}:${id}`, t, len);
+  };
+  const isOn = (id: string) => state.key === `${scope}:${id}`;
+  return { jump, stop: stopPreview, isOn, playing: state.key?.startsWith(scope + ":") ? state.at : null };
+}
+
+function JumpButton({ id, t, player, label, len }: { id: string; t: number; player: ReturnType<typeof useJumpPlayer>; label?: string; len?: number }) {
+  const on = player.isOn(id);
+  return <Button type="button" size="sm" variant="outline" aria-pressed={on} aria-label={on ? "Stop preview" : `Play preview from ${formatTime(t)}`} onClick={() => on ? player.stop() : player.jump(id, t, len)} className={`h-8 shrink-0 gap-1.5 rounded-sm font-mono text-[11px] ${on ? "border-accent-cyan bg-accent-cyan/10 text-accent-cyan" : "border-surface-border text-text-lcd"}`}>
+    {on ? <Square className="h-3 w-3 fill-current" /> : <Play className="h-3 w-3" />}{on ? "Stop" : label ?? formatTime(t)}
   </Button>;
 }
 
+function NowPlaying({ player }: { player: ReturnType<typeof useJumpPlayer> }) {
+  if (player.playing == null) return null;
+  return <div role="status" className="mb-4 flex items-center justify-between gap-3 rounded-sm border border-accent-cyan/50 bg-accent-cyan/5 px-3 py-2">
+    <span className="font-mono text-[11px] uppercase text-accent-cyan">Preview playing from {formatTime(player.playing)}</span>
+    <Button type="button" size="sm" onClick={player.stop} className="h-8 gap-1.5 rounded-sm bg-accent-cyan font-mono text-[11px] text-surface-base hover:bg-accent-cyan/80"><Square className="h-3 w-3 fill-current" />Stop preview</Button>
+  </div>;
+}
+
 function ToolFrame({ title, tag, children }: { title: string; tag: string; children: React.ReactNode }) {
-  return <section className="border border-surface-border bg-surface-panel p-5">
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-surface-border pb-3">
-      <p className="font-mono text-[11px] uppercase text-accent-cyan">{title}</p>
+  return <section className="studio-panel mb-6 p-4 sm:p-6">
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-surface-border pb-4">
+      <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-accent-cyan">{title}</p>
       <StatusPill>{tag}</StatusPill>
     </div>
     {children}
   </section>;
+}
+
+/** Segmented LED meter: discrete cells read like hardware, not a web progress bar. */
+function LedMeter({ value, amber }: { value: number; amber?: boolean }) {
+  const cells = 20, lit = Math.round(Math.max(0, Math.min(100, value)) / 100 * cells);
+  return <div className="flex h-2 gap-[2px]" role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
+    {Array.from({ length: cells }, (_, i) => <span key={i} className={`flex-1 rounded-[1px] ${i < lit ? (amber ? "bg-accent-amber" : "bg-accent-cyan") : "bg-surface-border"}`} />)}
+  </div>;
 }
 
 function hookOf(p: PrimaryHook | null, result: FullAnalysis) {
