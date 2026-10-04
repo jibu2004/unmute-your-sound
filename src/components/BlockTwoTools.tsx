@@ -65,7 +65,7 @@ function ToolFrame({ title, tag, children }: { title: string; tag: string; child
 
 function hookOf(p: PrimaryHook | null, result: FullAnalysis) {
   if (p) return p.arc ?? { start: p.start, end: p.end };
-  const s = result.hook?.timestampStart ?? 0, e = result.hook?.timestampEnd ?? s + 15;
+  const s = result.hook?.startSec ?? 0, e = result.hook?.endSec || s + 15;
   return { start: s, end: e };
 }
 const totalOf = (secs: Sec[], hook: { end: number }) => Math.max(secs.at(-1)?.endSec ?? 0, hook.end + 10, 60);
