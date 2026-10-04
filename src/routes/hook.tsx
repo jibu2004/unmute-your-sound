@@ -25,6 +25,7 @@ export const Route = createFileRoute("/hook")({
 });
 
 function HookPage() {
+  const navigate = useNavigate();
   const search = Route.useSearch();
   const [analysis, setAnalysis] = useState<FullAnalysis | null>(null);
   const [trackName, setTrackName] = useState<string>("Untitled track");
