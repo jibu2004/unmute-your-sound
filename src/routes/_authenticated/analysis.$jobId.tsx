@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { createFileRoute, Link, useParams, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, useCallback } from "react";
 import { Loader2, CheckCircle2, AlertCircle, RotateCcw } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
