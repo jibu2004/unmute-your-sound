@@ -300,7 +300,7 @@ export function ProductionQuests({ result, trackId }: { result: FullAnalysis; tr
     const q: { title: string; detail: string; priority: string; kind: Kind; t: number }[] = [];
     const add = (title: string, detail: string, priority: string, ts?: string) => {
       const kind = classify(`${title} ${detail}`);
-      q.push({ title, detail, priority, kind, t: (ts && parseTime(ts)) ?? parseTime(detail) ?? targetFor(kind, secs, hook) });
+      q.push({ title, detail, priority, kind, t: (ts ? parseTime(ts) : null) ?? parseTime(detail) ?? targetFor(kind, secs, hook) });
     };
     if (result.telemetry) add(result.telemetry.critical_flag.headline, result.telemetry.critical_flag.tactical_action, "high", result.telemetry.critical_flag.timestamp);
     result.improvements.forEach(imp => add(imp.area as string, imp.suggestion, imp.priority));
