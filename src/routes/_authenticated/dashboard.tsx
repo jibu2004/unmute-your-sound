@@ -55,7 +55,16 @@ function DashboardPage() {
       await deleteTrack({ data: { trackId } });
       setRows((prev) => prev?.filter((r) => r.id !== trackId) ?? null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete track.");
+      if (sessionLost(err)) {
+        void recoverSession(navigate);
+        return;
+      }
+      if (trackMissing(err)) {
+        setError("This track is no longer in your library. Refreshing your list…");
+        await load();
+      } else {
+        setError(err instanceof Error ? err.message : "Could not delete track.");
+      }
     } finally {
       setDeleting(null);
     }
