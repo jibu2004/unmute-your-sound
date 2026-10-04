@@ -6,6 +6,7 @@ import type { FullAnalysis } from "@/lib/analysis-types";
 import type { AudioMetrics } from "@/lib/analysis.server";
 import { getAnalysisResult, getLatestAnalysis, getTrackAudioUrl, runAnalysisJob, type StoredAnalysis } from "@/lib/analysis.functions";
 import { retryAnalysisJob } from "@/lib/tracks.functions";
+import { recoverSession, sessionLost } from "@/lib/session-guard";
 import { processAudio } from "@/lib/audio-processor";
 import { RotateCw } from "lucide-react";
 import { HookPhase, AudiencePhase, PlatformsPhase, ImprovementsPhase, ConsistencyPhase } from "@/components/RemainingPhases";
@@ -106,8 +107,10 @@ function Insights() {
           durationSeconds: stored.durationSeconds ?? null,
           report: stored,
         });
-      } catch {
-        if (active) setMissing(true);
+      } catch (err) {
+        if (!active) return;
+        if (sessionLost(err)) void recoverSession(navigate);
+        else setMissing(true);
       }
     })();
     return () => {
