@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Mail, ArrowRight, AlertCircle, CheckCircle2, RotateCw, Shield } from "lucide-react";
 import { Logo } from "@/components/Logo";
+import { StudioConnecting } from "@/components/StudioConnecting";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 
@@ -126,6 +127,7 @@ function AuthPage() {
     else refs.current[text.length]?.focus();
   }
 
+  if (hydrating) return <StudioConnecting />;
   return (
     <div className="flex min-h-screen flex-col">
       <header className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-6">
