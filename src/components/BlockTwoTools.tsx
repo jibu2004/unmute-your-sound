@@ -24,43 +24,92 @@ function useSections(trackId: string | null) {
   return secs;
 }
 
-/** Lightweight jump player: plays an 8 s preview from any timestamp. */
-function useJumpPlayer(trackId: string | null) {
-  const audio = useRef<HTMLAudioElement | null>(null);
-  const timer = useRef<number | null>(null);
-  const [playingAt, setPlayingAt] = useState<number | null>(null);
-  useEffect(() => () => { audio.current?.pause(); if (timer.current) clearTimeout(timer.current); }, []);
-  const stop = () => { audio.current?.pause(); if (timer.current) clearTimeout(timer.current); setPlayingAt(null); };
-  const jump = async (t: number, len = 8) => {
-    if (!trackId) { toast.error("Audio is unavailable for this recording."); return; }
-    try {
-      if (!audio.current) { const { url } = await getTrackAudioUrl({ data: { trackId } }); audio.current = new Audio(url ?? ""); if (!url) throw new Error("no url"); }
-      const a = audio.current;
-      a.currentTime = Math.max(0, t);
-      await a.play();
-      setPlayingAt(t);
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = window.setTimeout(stop, len * 1000);
-    } catch { toast.error("Could not play this moment."); }
-  };
-  return { jump, stop, playingAt };
+/** One shared preview player for the whole page, so previews never overlap or keep playing unseen. */
+type PreviewState = { key: string | null; at: number | null };
+const preview = { audio: null as HTMLAudioElement | null, trackId: null as string | null, timer: 0, token: 0, state: { key: null, at: null } as PreviewState, subs: new Set<(s: PreviewState) => void>() };
+const emit = (s: PreviewState) => { preview.state = s; preview.subs.forEach(f => f(s)); };
+export function stopPreview() {
+  preview.token++;
+  if (preview.timer) clearTimeout(preview.timer);
+  preview.timer = 0;
+  try { preview.audio?.pause(); } catch { /* ignore */ }
+  if (preview.state.key !== null) emit({ key: null, at: null });
+}
+async function playPreview(trackId: string, key: string, t: number, len: number) {
+  stopPreview();
+  const token = preview.token;
+  try {
+    if (!preview.audio || preview.trackId !== trackId) {
+      const { url } = await getTrackAudioUrl({ data: { trackId } });
+      if (!url) throw new Error("no url");
+      if (token !== preview.token) return;
+      preview.audio?.pause();
+      preview.audio = new Audio(url); preview.trackId = trackId;
+      preview.audio.addEventListener("ended", stopPreview);
+    }
+    const a = preview.audio;
+    a.currentTime = Math.max(0, t);
+    await a.play();
+    if (token !== preview.token) { a.pause(); return; }
+    emit({ key, at: t });
+    preview.timer = window.setTimeout(stopPreview, len * 1000);
+  } catch (e) {
+    if (token === preview.token && !(e instanceof DOMException && e.name === "AbortError")) toast.error("Could not play this moment.");
+  }
+}
+function usePreviewState() {
+  const [s, setS] = useState<PreviewState>(preview.state);
+  useEffect(() => { preview.subs.add(setS); return () => { preview.subs.delete(setS); }; }, []);
+  return s;
 }
 
-function JumpButton({ t, player, label }: { t: number; player: ReturnType<typeof useJumpPlayer>; label?: string }) {
-  const on = player.playingAt === t;
-  return <Button type="button" size="sm" variant="outline" onClick={() => on ? player.stop() : player.jump(t)} className={`h-8 shrink-0 gap-1.5 border-surface-border font-mono text-[11px] ${on ? "border-accent-cyan text-accent-cyan" : "text-text-lcd"}`}>
-    {on ? <Square className="h-3 w-3" /> : <Play className="h-3 w-3" />}{label ?? formatTime(t)}
+function useJumpPlayer(trackId: string | null, scope: string) {
+  const state = usePreviewState();
+  // Stop on unmount (phase switch) and when the tab is hidden.
+  useEffect(() => {
+    const vis = () => { if (document.hidden) stopPreview(); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { document.removeEventListener("visibilitychange", vis); if (preview.state.key?.startsWith(scope + ":")) stopPreview(); };
+  }, [scope]);
+  const jump = (id: string, t: number, len = 8) => {
+    if (!trackId) { toast.error("Audio is unavailable for this recording."); return; }
+    void playPreview(trackId, `${scope}:${id}`, t, len);
+  };
+  const isOn = (id: string) => state.key === `${scope}:${id}`;
+  return { jump, stop: stopPreview, isOn, playing: state.key?.startsWith(scope + ":") ? state.at : null };
+}
+
+function JumpButton({ id, t, player, label, len }: { id: string; t: number; player: ReturnType<typeof useJumpPlayer>; label?: string; len?: number }) {
+  const on = player.isOn(id);
+  return <Button type="button" size="sm" variant="outline" aria-pressed={on} aria-label={on ? "Stop preview" : `Play preview from ${formatTime(t)}`} onClick={() => on ? player.stop() : player.jump(id, t, len)} className={`h-8 shrink-0 gap-1.5 rounded-sm font-mono text-[11px] ${on ? "border-accent-cyan bg-accent-cyan/10 text-accent-cyan" : "border-surface-border text-text-lcd"}`}>
+    {on ? <Square className="h-3 w-3 fill-current" /> : <Play className="h-3 w-3" />}{on ? "Stop" : label ?? formatTime(t)}
   </Button>;
 }
 
+function NowPlaying({ player }: { player: ReturnType<typeof useJumpPlayer> }) {
+  if (player.playing == null) return null;
+  return <div role="status" className="mb-4 flex items-center justify-between gap-3 rounded-sm border border-accent-cyan/50 bg-accent-cyan/5 px-3 py-2">
+    <span className="font-mono text-[11px] uppercase text-accent-cyan">Preview playing from {formatTime(player.playing)}</span>
+    <Button type="button" size="sm" onClick={player.stop} className="h-8 gap-1.5 rounded-sm bg-accent-cyan font-mono text-[11px] text-surface-base hover:bg-accent-cyan/80"><Square className="h-3 w-3 fill-current" />Stop preview</Button>
+  </div>;
+}
+
 function ToolFrame({ title, tag, children }: { title: string; tag: string; children: React.ReactNode }) {
-  return <section className="border border-surface-border bg-surface-panel p-5">
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-surface-border pb-3">
-      <p className="font-mono text-[11px] uppercase text-accent-cyan">{title}</p>
+  return <section className="studio-panel mb-6 p-4 sm:p-6">
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-surface-border pb-4">
+      <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-accent-cyan">{title}</p>
       <StatusPill>{tag}</StatusPill>
     </div>
     {children}
   </section>;
+}
+
+/** Segmented LED meter: discrete cells read like hardware, not a web progress bar. */
+function LedMeter({ value, amber }: { value: number; amber?: boolean }) {
+  const cells = 20, lit = Math.round(Math.max(0, Math.min(100, value)) / 100 * cells);
+  return <div className="flex h-2 gap-[2px]" role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
+    {Array.from({ length: cells }, (_, i) => <span key={i} className={`flex-1 rounded-[1px] ${i < lit ? (amber ? "bg-accent-amber" : "bg-accent-cyan") : "bg-surface-border"}`} />)}
+  </div>;
 }
 
 function hookOf(p: PrimaryHook | null, result: FullAnalysis) {
@@ -87,7 +136,7 @@ const PERSONAS = [
 export function PersonaSimulator({ result, trackId }: { result: FullAnalysis; trackId: string | null }) {
   const p = usePrimaryHook(trackId);
   const secs = useSections(trackId);
-  const player = useJumpPlayer(trackId);
+  const player = useJumpPlayer(trackId, "persona");
   const [sel, setSel] = useState(0);
   const hook = hookOf(p, result);
   const total = totalOf(secs, hook);
@@ -98,9 +147,10 @@ export function PersonaSimulator({ result, trackId }: { result: FullAnalysis; tr
   const risk = hook.start <= persona.window ? null : persona.id === "scroller" ? Math.min(persona.window, intro || persona.window) : persona.window;
   const riskSec = risk != null ? secs.find(s => risk >= s.startSec && risk < s.endSec) : undefined;
   return <ToolFrame title="Persona simulator / skip-risk" tag="RULE-BASED ESTIMATE">
-    <div className="mb-5 grid gap-2 sm:grid-cols-3">{PERSONAS.map((x, i) => <Button key={x.id} type="button" variant="ghost" aria-pressed={sel === i} onClick={() => setSel(i)} className={`h-auto flex-col items-start rounded-sm border p-3 text-left hover:bg-surface-border ${sel === i ? "border-accent-cyan bg-accent-cyan/5 text-text-lcd" : "border-surface-border text-text-muted-steel"}`}><span className="text-sm">{x.name}</span><span className="font-mono text-[10px] uppercase">Patience ≈ {x.window}s</span></Button>)}</div>
-    <div className="relative mb-2 h-10 border border-surface-border bg-surface-base">
-      {secs.map((s, i) => <div key={i} className="absolute top-0 h-full border-l border-surface-border" style={{ left: `${s.startSec / total * 100}%` }}><span className="ml-1 font-mono text-[9px] uppercase text-text-muted-steel">{s.label}</span></div>)}
+    <NowPlaying player={player} />
+    <div className="mb-6 grid gap-2 sm:grid-cols-3">{PERSONAS.map((x, i) => <Button key={x.id} type="button" variant="ghost" aria-pressed={sel === i} onClick={() => { setSel(i); player.stop(); }} className={`h-auto flex-col items-start whitespace-normal rounded-sm border p-4 text-left hover:bg-surface-border ${sel === i ? "border-accent-cyan bg-accent-cyan/5 text-text-lcd" : "border-surface-border text-text-muted-steel"}`}><span className="text-sm">{x.name}</span><span className="font-mono text-[10px] uppercase">Patience ≈ {x.window}s</span></Button>)}</div>
+    <div className="relative mb-2 h-10 overflow-hidden rounded-sm border border-surface-border bg-surface-base">
+      {secs.map((s, i) => <div key={i} className="absolute top-0 h-full border-l border-surface-border" style={{ left: `${s.startSec / total * 100}%`, width: `${(s.endSec - s.startSec) / total * 100}%` }}><span className="ml-1 block truncate font-mono text-[9px] uppercase text-text-muted-steel">{s.label}</span></div>)}
       <div className="absolute top-0 h-full bg-accent-cyan/10" style={{ width: `${Math.min(persona.window, total) / total * 100}%` }} />
       <div className="absolute top-0 h-full bg-accent-amber/30" style={{ left: `${hook.start / total * 100}%`, width: `${Math.max(0.5, (hook.end - hook.start) / total * 100)}%` }} />
       {risk != null && <div className="absolute top-0 h-full w-0.5 bg-destructive" style={{ left: `${risk / total * 100}%` }} />}
@@ -109,13 +159,13 @@ export function PersonaSimulator({ result, trackId }: { result: FullAnalysis; tr
     <div className="grid gap-4 md:grid-cols-2">
       <div>
         <p className="font-mono text-[10px] uppercase text-text-muted-steel">Hook payoff gauge</p>
-        <p className="mt-1 font-mono text-3xl text-text-lcd">{payoff}<span className="text-sm text-text-muted-steel"> / 100</span></p>
-        <div className="mt-2 h-1.5 bg-surface-border"><div className={`h-full ${payoff >= 60 ? "bg-accent-cyan" : "bg-accent-amber"}`} style={{ width: `${payoff}%` }} /></div>
+        <p className="studio-lcd mt-2 inline-block font-mono text-3xl tabular-nums text-text-lcd">{payoff}<span className="text-sm text-text-muted-steel"> / 100</span></p>
+        <div className="mt-3"><LedMeter value={payoff} amber={payoff < 60} /></div>
       </div>
       <div className="text-sm leading-relaxed text-text-lcd">
         <p className="text-text-muted-steel">{persona.desc}</p>
         <p className="mt-2">{risk == null ? `Your hook lands at ${formatTime(hook.start)}, inside this listener's window. Low skip risk.` : `Skip risk around ${formatTime(risk)}${riskSec ? ` (${riskSec.label})` : ""} — the hook only arrives at ${formatTime(hook.start)}. Tease it earlier.`}</p>
-        <div className="mt-3 flex flex-wrap gap-2">{risk != null && <JumpButton t={risk} player={player} label={`Hear ${formatTime(risk)}`} />}<JumpButton t={hook.start} player={player} label={`Hear hook ${formatTime(hook.start)}`} /></div>
+        <div className="mt-4 flex flex-wrap gap-2">{risk != null && <JumpButton id="risk" t={risk} player={player} label={`Hear ${formatTime(risk)}`} />}<JumpButton id="hook" t={hook.start} player={player} label={`Hear hook ${formatTime(hook.start)}`} /></div>
       </div>
     </div>
   </ToolFrame>;
@@ -131,7 +181,7 @@ const PLATFORMS = [
 export function PlatformClipTool({ result, trackId }: { result: FullAnalysis; trackId: string | null }) {
   const p = usePrimaryHook(trackId);
   const secs = useSections(trackId);
-  const player = useJumpPlayer(trackId);
+  const player = useJumpPlayer(trackId, "platform");
   const [sel, setSel] = useState(0);
   const hook = hookOf(p, result);
   const total = totalOf(secs, hook);
@@ -144,20 +194,21 @@ export function PlatformClipTool({ result, trackId }: { result: FullAnalysis; tr
   const save = Math.round(fitFromAI && fitFromAI.score >= 2 ? fitFromAI.score * 0.6 + containment * 0.4 : containment);
   const text = `${plat.name} clip: ${formatTime(clip.start)} – ${formatTime(clip.end)} (${plat.len}s)`;
   return <ToolFrame title="Platform clip markers" tag="HOOK-BASED SUGGESTION">
-    <div className="mb-5 grid gap-2 sm:grid-cols-3">{PLATFORMS.map((x, i) => <Button key={x.id} type="button" variant="ghost" aria-pressed={sel === i} onClick={() => setSel(i)} className={`h-auto flex-col items-start rounded-sm border p-3 text-left hover:bg-surface-border ${sel === i ? "border-accent-cyan bg-accent-cyan/5 text-text-lcd" : "border-surface-border text-text-muted-steel"}`}><span className="text-sm">{x.name}</span><span className="font-mono text-[10px] uppercase">{x.len}s clip</span></Button>)}</div>
-    <div className="relative mb-5 h-8 border border-surface-border bg-surface-base">
+    <NowPlaying player={player} />
+    <div className="mb-6 grid gap-2 sm:grid-cols-3">{PLATFORMS.map((x, i) => <Button key={x.id} type="button" variant="ghost" aria-pressed={sel === i} onClick={() => { setSel(i); player.stop(); }} className={`h-auto flex-col items-start whitespace-normal rounded-sm border p-4 text-left hover:bg-surface-border ${sel === i ? "border-accent-cyan bg-accent-cyan/5 text-text-lcd" : "border-surface-border text-text-muted-steel"}`}><span className="text-sm">{x.name}</span><span className="font-mono text-[10px] uppercase">{x.len}s clip</span></Button>)}</div>
+    <div className="relative mb-6 h-8 overflow-hidden rounded-sm border border-surface-border bg-surface-base">
       <div className="absolute top-0 h-full bg-accent-amber/25" style={{ left: `${hook.start / total * 100}%`, width: `${(hook.end - hook.start) / total * 100}%` }} />
       <div className="absolute top-0 h-full border-2 border-accent-cyan" style={{ left: `${clip.start / total * 100}%`, width: `${(clip.end - clip.start) / total * 100}%` }} />
     </div>
     <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
       <div>
-        <p className="font-mono text-2xl text-text-lcd">{formatTime(clip.start)} – {formatTime(clip.end)}</p>
-        <p className="mt-1 text-sm text-text-muted-steel">{plat.note}{isDrop && plat.len === 15 ? " Ends on the drop to leave viewers wanting more." : ""}</p>
-        <p className="mt-3 font-mono text-[10px] uppercase text-text-muted-steel">Save potential (hook coverage{fitFromAI ? " + AI fit" : ""})</p>
-        <div className="mt-1 flex items-center gap-3"><div className="h-1.5 flex-1 bg-surface-border"><div className="h-full bg-accent-cyan" style={{ width: `${save}%` }} /></div><span className="font-mono text-sm text-text-lcd">{save}/100</span></div>
+        <p className="studio-lcd inline-block font-mono text-2xl tabular-nums text-text-lcd">{formatTime(clip.start)} – {formatTime(clip.end)}</p>
+        <p className="mt-2 text-sm text-text-muted-steel">{plat.note}{isDrop && plat.len === 15 ? " Ends on the drop to leave viewers wanting more." : ""}</p>
+        <p className="mt-4 font-mono text-[10px] uppercase text-text-muted-steel">Save potential (hook coverage{fitFromAI ? " + AI fit" : ""})</p>
+        <div className="mt-2 flex items-center gap-3"><div className="flex-1"><LedMeter value={save} /></div><span className="font-mono text-sm tabular-nums text-text-lcd">{save}/100</span></div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <JumpButton t={clip.start} player={player} label="Preview clip" />
+        <JumpButton id={plat.id} t={clip.start} player={player} len={plat.len} label="Preview clip" />
         <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 border-surface-border text-text-lcd" onClick={() => { navigator.clipboard.writeText(text); toast.success("Clip timestamps copied"); }}><Copy className="h-3 w-3" />Copy timestamps</Button>
       </div>
     </div>
@@ -169,7 +220,7 @@ const parseTime = (s: string) => { const m = s.match(/(\d{1,2}):(\d{2})/); retur
 
 export function ProductionQuests({ result, trackId }: { result: FullAnalysis; trackId: string | null }) {
   const p = usePrimaryHook(trackId);
-  const player = useJumpPlayer(trackId);
+  const player = useJumpPlayer(trackId, "quest");
   const hook = hookOf(p, result);
   const quests = useMemo(() => {
     const q: { title: string; detail: string; priority: string; t: number }[] = result.improvements.map((imp) => ({ title: imp.area as string, detail: imp.suggestion, priority: imp.priority, t: parseTime(imp.suggestion) ?? hook.start }));
@@ -180,14 +231,15 @@ export function ProductionQuests({ result, trackId }: { result: FullAnalysis; tr
   const count = done.filter(i => i < quests.length).length;
   const pct = quests.length ? Math.round(count / quests.length * 100) : 0;
   return <ToolFrame title="DAW production quests" tag={`${count}/${quests.length} ${pct === 100 ? "READY FOR MASTER" : "COMPLETE"}`}>
-    <div className="mb-4 h-1.5 bg-surface-border"><div className="h-full bg-accent-cyan transition-[width]" style={{ width: `${pct}%` }} /></div>
-    <ul className="space-y-2">{quests.map((q, i) => { const d = done.includes(i); return <li key={i} className={`flex flex-col gap-3 rounded-sm border p-3 sm:flex-row sm:items-start ${d ? "border-accent-cyan/40 opacity-70" : "border-surface-border"}`}>
+    <NowPlaying player={player} />
+    <div className="mb-4"><LedMeter value={pct} /></div>
+    <ul className="space-y-2">{quests.map((q, i) => { const d = done.includes(i); return <li key={i} className={`flex flex-col gap-3 rounded-sm border p-4 sm:flex-row sm:items-start ${d ? "border-accent-cyan/40 opacity-70" : "border-surface-border"}`}>
       <button type="button" aria-pressed={d} aria-label={d ? "Mark not done" : "Mark done"} onClick={() => setDone(d ? done.filter(n => n !== i) : [...done, i])} className="mt-0.5 shrink-0">{d ? <Check className="h-5 w-5 text-accent-cyan" /> : <Circle className="h-5 w-5 text-text-muted-steel" />}</button>
       <div className="min-w-0 flex-1"><p className={`text-sm text-text-lcd ${d ? "line-through" : ""}`}>{q.title} {q.priority === "high" && <StatusPill tone="amber">HIGH</StatusPill>}</p><p className="mt-1 text-xs leading-relaxed text-text-muted-steel">{q.detail}</p></div>
-      <JumpButton t={q.t} player={player} />
+      <JumpButton id={String(i)} t={q.t} player={player} />
     </li>; })}</ul>
     {!quests.length && <p className="text-sm text-text-muted-steel">No production quests in this report.</p>}
-    <p className="mt-3 text-[11px] text-text-muted-steel">Progress is saved on this device. Jump plays 8 s from the quest's timestamp (or your hook).</p>
+    <p className="mt-4 text-[11px] text-text-muted-steel">Progress is saved on this device. Each preview plays 8 s, then stops on its own — or press Stop anytime.</p>
   </ToolFrame>;
 }
 

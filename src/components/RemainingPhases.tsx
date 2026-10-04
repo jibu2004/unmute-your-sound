@@ -318,7 +318,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
     <span className="flex items-center gap-2"><Headphones className="h-3.5 w-3.5" />Audition {k} · {label}</span>
     <span className="mt-1 block text-[10px] text-text-muted-steel">{formatTime(k === "A" ? candA.start : candB.start)}–{formatTime(k === "A" ? candA.end : candB.end)}{primary?.source === k && primary.archetype === kind ? " · primary" : ""}</span></button>;
   const slider = (label: string, value: number, min: number, max: number, onChange: (v: number) => void) => <label className="mt-3 block font-mono text-[10px] uppercase text-text-muted-steel">{label} · {formatTime(value)}
-    <input type="range" min={min} max={max} step={0.5} value={value} onChange={e => onChange(Number(e.target.value))} className="mt-2 w-full accent-[var(--studio-amber)]" aria-label={label} /></label>;
+    <input type="range" min={min} max={max} step={0.5} value={value} onChange={e => onChange(Number(e.target.value))} className="studio-range mt-2 w-full accent-[var(--studio-amber)]" aria-label={label} /></label>;
   const readoutNote = active === "A"
     ? `Full musical arc: arrives at ${formatTime(start)} (${Math.round(start / Math.max(1, total) * 100)}% through the track) and runs ${Math.round(length)} s — the complete ${kind === "drop" ? "build and release" : "phrase"} for streaming listeners.`
     : length <= 15 ? `Viral cut: ${Math.round(length)} s fits a 15 s TikTok / Reels clip${kind === "drop" ? " and ends right on the drop — maximum anticipation" : ""}.` : `Viral cut: ${Math.round(length)} s is over the 15 s clip limit — trim ${Math.round(length - 15)} s.`;
