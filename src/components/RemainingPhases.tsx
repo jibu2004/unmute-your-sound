@@ -79,7 +79,7 @@ const r1 = (x: number) => Math.round(x * 10) / 10;
 type Detection = { a: Win; b: Win; found: boolean; note: string };
 type Sec = { label: string; startSec: number; endSec: number };
 const secKey = (id: string | null) => `unmute:sections:${id ?? "local"}`;
-function readSections(id: string | null): Sec[] {
+export function readSections(id: string | null): Sec[] {
   try { const v = JSON.parse(producerStore.getItem(secKey(id)) ?? "[]"); return Array.isArray(v) ? v.filter((s: Sec) => typeof s?.label === "string" && s.endSec > s.startSec) : []; } catch { return []; }
 }
 /** Candidate B = punchy 15 s window inside A, never identical to A. */
