@@ -43,6 +43,7 @@ type Job = {
 };
 
 function AnalysisPage() {
+  const navigate = useNavigate();
   const { jobId } = useParams({ from: "/_authenticated/analysis/$jobId" });
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +101,10 @@ function AnalysisPage() {
       await load();
       if (!result.ok) setError(result.error || "Analysis is unavailable right now. Please retry shortly.");
     } catch (err) {
+      if (sessionLost(err)) {
+        void recoverSession(navigate);
+        return;
+      }
       setError(err instanceof Error ? err.message : "Retry failed.");
     } finally {
       setRetrying(false);
