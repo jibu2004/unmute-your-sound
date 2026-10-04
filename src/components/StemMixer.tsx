@@ -57,10 +57,10 @@ export function StemMixer({ audio, playing }: { audio: HTMLAudioElement | null; 
     return () => {
       audio.removeEventListener("play", resume);
       // Leaving the page: stop sound and release the audio engine so nothing keeps playing.
+      // An element can only ever be wired once, so suspend (not close); the WeakMap frees it with the element.
       try { audio.pause(); } catch { /* ignore */ }
       const g = graphs.get(audio);
-      if (g && g.ctx.state !== "closed") void g.ctx.close().catch(() => {});
-      graphs.delete(audio);
+      if (g && g.ctx.state === "running") void g.ctx.suspend().catch(() => {});
       graph.current = null;
     };
   }, [audio]);
