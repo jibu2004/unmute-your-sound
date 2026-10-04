@@ -4,6 +4,7 @@ import { Plus, Music4, Trash2, Loader2, RefreshCw } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { supabase } from "@/integrations/supabase/client";
 import { deleteTrack } from "@/lib/tracks.functions";
+import { recoverSession, sessionLost, trackMissing } from "@/lib/session-guard";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
