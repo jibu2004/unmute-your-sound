@@ -34,7 +34,7 @@ function useJumpPlayer(trackId: string | null) {
   const jump = async (t: number, len = 8) => {
     if (!trackId) { toast.error("Audio is unavailable for this recording."); return; }
     try {
-      if (!audio.current) { const { url } = await getTrackAudioUrl({ data: { trackId } }); audio.current = new Audio(url); }
+      if (!audio.current) { const { url } = await getTrackAudioUrl({ data: { trackId } }); audio.current = new Audio(url ?? ""); if (!url) throw new Error("no url"); }
       const a = audio.current;
       a.currentTime = Math.max(0, t);
       await a.play();
@@ -172,7 +172,7 @@ export function ProductionQuests({ result, trackId }: { result: FullAnalysis; tr
   const player = useJumpPlayer(trackId);
   const hook = hookOf(p, result);
   const quests = useMemo(() => {
-    const q = result.improvements.map((imp) => ({ title: imp.area, detail: imp.suggestion, priority: imp.priority, t: parseTime(imp.suggestion) ?? hook.start }));
+    const q: { title: string; detail: string; priority: string; t: number }[] = result.improvements.map((imp) => ({ title: imp.area as string, detail: imp.suggestion, priority: imp.priority, t: parseTime(imp.suggestion) ?? hook.start }));
     if (result.telemetry) q.unshift({ title: result.telemetry.critical_flag.headline, detail: result.telemetry.critical_flag.tactical_action, priority: "high", t: parseTime(result.telemetry.critical_flag.timestamp) ?? hook.start });
     return q;
   }, [result, hook.start]);
