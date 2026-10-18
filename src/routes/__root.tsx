@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import { Outlet, Link, createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 
 import appCss from "../styles.css?url";
@@ -24,7 +25,7 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error }: { error: Error }) {
+function ErrorComponent({ error }: { error: unknown }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
@@ -32,7 +33,9 @@ function ErrorComponent({ error }: { error: Error }) {
         <p className="mt-4 text-sm text-muted-foreground">
           Something interrupted this page. Your recordings and reports are safe — try again from the start.
         </p>
-        <p className="mt-2 font-mono text-xs text-muted-foreground/70">{error.message}</p>
+        <p className="mt-2 font-mono text-xs text-muted-foreground/70">
+          {error instanceof Error ? error.message : String(error)}
+        </p>
         <div className="mt-6">
           <Link
             to="/"
@@ -71,15 +74,22 @@ export const Route = createRootRoute({
   }),
   shellComponent: RootShell,
   component: RootComponent,
-  errorComponent: ErrorComponent,
-  notFoundComponent: NotFoundComponent,
+  errorComponent: lazy(() => Promise.resolve({ default: ErrorComponent })),
+  notFoundComponent: lazy(() => Promise.resolve({ default: NotFoundComponent })),
 });
+
+const clarityScript = `(function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "yzlyqdnpad");`;
 
 function RootShell({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <head>
         <HeadContent />
+        <script dangerouslySetInnerHTML={{ __html: clarityScript }} />
       </head>
       <body>
         {children}
