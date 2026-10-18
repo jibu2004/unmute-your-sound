@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import { Outlet, Link, createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 
 import appCss from "../styles.css?url";
@@ -71,8 +72,8 @@ export const Route = createRootRoute({
   }),
   shellComponent: RootShell,
   component: RootComponent,
-  errorComponent: ErrorComponent,
-  notFoundComponent: NotFoundComponent,
+  errorComponent: lazy(() => Promise.resolve({ default: ErrorComponent })),
+  notFoundComponent: lazy(() => Promise.resolve({ default: NotFoundComponent })),
 });
 
 const clarityScript = `(function(c,l,a,r,i,t,y){
