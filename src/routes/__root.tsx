@@ -25,7 +25,7 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error }: { error: Error }) {
+function ErrorComponent({ error }: { error: unknown }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
@@ -33,7 +33,9 @@ function ErrorComponent({ error }: { error: Error }) {
         <p className="mt-4 text-sm text-muted-foreground">
           Something interrupted this page. Your recordings and reports are safe — try again from the start.
         </p>
-        <p className="mt-2 font-mono text-xs text-muted-foreground/70">{error.message}</p>
+        <p className="mt-2 font-mono text-xs text-muted-foreground/70">
+          {error instanceof Error ? error.message : String(error)}
+        </p>
         <div className="mt-6">
           <Link
             to="/"
