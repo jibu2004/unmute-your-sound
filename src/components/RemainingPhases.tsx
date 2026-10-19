@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { producerStore, hydrateProducerEdits, onProducerEdits } from "@/lib/producer-store";
 import { Check, Circle, Headphones, Play, Target } from "lucide-react";
 import type { FullAnalysis } from "@/lib/analysis-types";
-import { getTrackAudioUrl } from "@/lib/analysis.functions";
+import { resolveTrackAudioUrl } from "@/lib/track-audio";
 import { TrackScrubber, formatTime } from "@/components/TrackScrubber";
 import { Button } from "@/components/ui/button";
 import { DiagnosticCard } from "@/components/ui/diagnostic-card";
@@ -264,7 +264,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
     if (!trackId) { setLoading(false); return; }
     let cancelled = false;
     setLoading(true);
-    getTrackAudioUrl({ data: { trackId } }).then(s => { if (!cancelled) setAudioUrl(s.url); }).catch(() => {}).finally(() => { if (!cancelled) setLoading(false); });
+    resolveTrackAudioUrl(trackId).then(s => { if (!cancelled) setAudioUrl(s.url); }).catch(() => {}).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [trackId]);
   // Decode once; build 10 Hz loudness and brightness envelopes.

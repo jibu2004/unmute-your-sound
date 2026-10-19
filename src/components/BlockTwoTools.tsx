@@ -3,7 +3,7 @@ import { Check, Circle, Copy, Download, Play, Square } from "lucide-react";
 import { toast } from "sonner";
 import type { FullAnalysis } from "@/lib/analysis-types";
 import type { AudioMetrics } from "@/lib/audio-metrics";
-import { getTrackAudioUrl } from "@/lib/analysis.functions";
+import { resolveTrackAudioUrl } from "@/lib/track-audio";
 import { formatTime } from "@/components/TrackScrubber";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/status-pill";
@@ -41,7 +41,7 @@ async function playPreview(trackId: string, key: string, t: number, len: number)
   const token = preview.token;
   try {
     if (!preview.audio || preview.trackId !== trackId) {
-      const { url } = await getTrackAudioUrl({ data: { trackId } });
+      const { url } = await resolveTrackAudioUrl(trackId);
       if (!url) throw new Error("no url");
       if (token !== preview.token) return;
       preview.audio?.pause();
@@ -259,7 +259,7 @@ function targetFor(kind: Kind, secs: Sec[], hook: { start: number; end: number }
 const rx = { audio: null as HTMLAudioElement | null, trackId: null as string | null, url: "", ctx: null as AudioContext | null, filter: null as BiquadFilterNode | null, buf: null as AudioBuffer | null, bufId: null as string | null };
 async function ensureRx(trackId: string) {
   if (rx.audio && rx.trackId === trackId) return;
-  const { url } = await getTrackAudioUrl({ data: { trackId } });
+  const { url } = await resolveTrackAudioUrl(trackId);
   if (!url) throw new Error("no url");
   rx.audio?.pause();
   const a = new Audio(); a.crossOrigin = "anonymous"; a.preload = "auto"; a.src = url;
@@ -345,7 +345,7 @@ export function ProductionQuests({ result, trackId }: { result: FullAnalysis; tr
     setBusy(i);
     try {
       if (rx.bufId !== trackId) {
-        const { url } = await getTrackAudioUrl({ data: { trackId } });
+        const { url } = await resolveTrackAudioUrl(trackId);
         if (!url) throw new Error("no url");
         const ab = await (await fetch(url)).arrayBuffer();
         const tmp = new AudioContext(); rx.buf = await tmp.decodeAudioData(ab); void tmp.close(); rx.bufId = trackId;
