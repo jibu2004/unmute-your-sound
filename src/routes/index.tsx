@@ -56,7 +56,7 @@ function Landing() {
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </Link>
             <Link
-              to="/dashboard"
+              to="/demo"
               className="rounded-md border border-border px-6 py-3 text-sm text-foreground/80 hover:bg-accent"
             >
               Explore demo
