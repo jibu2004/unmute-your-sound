@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { producerStore, hydrateProducerEdits, onProducerEdits } from "@/lib/producer-store";
 import { Check, Circle, Headphones, Play, Target } from "lucide-react";
 import type { FullAnalysis } from "@/lib/analysis-types";
-import { getTrackAudioUrl } from "@/lib/analysis.functions";
+import { resolveTrackAudioUrl } from "@/lib/track-audio";
 import { TrackScrubber, formatTime } from "@/components/TrackScrubber";
 import { Button } from "@/components/ui/button";
 import { DiagnosticCard } from "@/components/ui/diagnostic-card";
@@ -264,7 +264,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
     if (!trackId) { setLoading(false); return; }
     let cancelled = false;
     setLoading(true);
-    getTrackAudioUrl({ data: { trackId } }).then(s => { if (!cancelled) setAudioUrl(s.url); }).catch(() => {}).finally(() => { if (!cancelled) setLoading(false); });
+    resolveTrackAudioUrl(trackId).then(s => { if (!cancelled) setAudioUrl(s.url); }).catch(() => {}).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [trackId]);
   // Decode once; build 10 Hz loudness and brightness envelopes.
@@ -464,13 +464,13 @@ export function ImprovementsPhase({ result, trackId }: { result: FullAnalysis; t
 
 const strategyKeys = ["releaseCadence", "uploadFrequency", "retentionTip", "growthInsight"] as const;
 const strategyLabels = ["Release cadence", "Upload frequency", "Audience retention", "Growth insight"];
-export function ConsistencyPhase({ result, trackId, trackTitle = "Track", audio = null }: { result: FullAnalysis; trackId?: string | null; trackTitle?: string; audio?: import("@/lib/audio-metrics").AudioMetrics | null }) {
+export function ConsistencyPhase({ result, trackId, trackTitle = "Track", audio = null, onLockedExport }: { result: FullAnalysis; trackId?: string | null; trackTitle?: string; audio?: import("@/lib/audio-metrics").AudioMetrics | null; onLockedExport?: () => Promise<boolean> }) {
   const [selected, setSelected] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const current = result.consistency[strategyKeys[selected]];
   return <PhaseFrame number="06" name="Release Strategy">
     <HookAnchor trackId={trackId} kind="consistency" />
-    <ReleaseRunway result={result} trackId={trackId ?? null} trackTitle={trackTitle} audio={audio} />
+    <ReleaseRunway result={result} trackId={trackId ?? null} trackTitle={trackTitle} audio={audio} onLockedExport={onLockedExport} />
     <DiagnosticCard label="UNMUTE / RELEASE SEQUENCE" status="PLANNING" primaryLabel="Strategy steps" secondaryLabel="Selected strategy"
       primary={<><p className="mb-5 font-mono text-xs uppercase text-text-muted-steel">Choose a planning channel</p><div className="grid gap-2 sm:grid-cols-2">{strategyKeys.map((key, i) => <Button key={key} type="button" variant="ghost" aria-pressed={selected === i} onClick={() => { setSelected(i); setExpanded(false); }} className={`h-24 w-full justify-start gap-3 rounded-sm border p-4 text-left hover:bg-surface-border ${selected === i ? "border-accent-cyan bg-accent-cyan/5 text-text-lcd" : "border-surface-border text-text-muted-steel"}`}>{i === 0 ? <Play className="h-4 w-4 shrink-0" /> : i === 1 ? <Circle className="h-4 w-4 shrink-0" /> : i === 2 ? <Headphones className="h-4 w-4 shrink-0" /> : <Target className="h-4 w-4 shrink-0" />}<span className="whitespace-normal text-sm">{strategyLabels[i]}</span></Button>)}</div></>}
       secondary={<><StatusPill>AI SUGGESTION / NOT FORECAST</StatusPill><Readout label="Selected channel" value={strategyLabels[selected]} /><p className="mt-5 text-base leading-relaxed text-text-lcd">{current}</p><p className="mt-6 border-t border-surface-border pt-4 text-xs text-text-muted-steel">A release plan to test and adapt, not a predicted outcome.</p></>}

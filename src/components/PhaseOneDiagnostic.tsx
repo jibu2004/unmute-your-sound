@@ -3,7 +3,7 @@ import { producerStore, hydrateProducerEdits, onProducerEdits } from "@/lib/prod
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 import type { AudioMetrics } from "@/lib/analysis.server";
 import type { FullAnalysis } from "@/lib/analysis-types";
-import { getTrackAudioUrl } from "@/lib/analysis.functions";
+import { resolveTrackAudioUrl } from "@/lib/track-audio";
 import { Button } from "@/components/ui/button";
 import { DiagnosticCard } from "@/components/ui/diagnostic-card";
 import { FindingReveal } from "@/components/ui/finding-reveal";
@@ -101,7 +101,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
       return;
     }
     setLoading(true);
-    getTrackAudioUrl({ data: { trackId } }).then((signed) => {
+    resolveTrackAudioUrl(trackId).then((signed) => {
       if (active) setUrl(signed.url);
     }).catch(() => {
       if (active) setAudioError("Audio is unavailable right now.");

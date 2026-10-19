@@ -11,3 +11,4 @@
 - Extract browser peak, estimated loudness and level segments; send no raw audio to Gemini. New reports use validated signal-only observations and leave unmeasured musical or audience claims unavailable.
 - Measure tempo, key, true peak, spectral balance and loudness in the browser; mood is a transparent rule over measured mode/tempo/energy, so no musical fact comes from the AI.
 - Persist producer edits (section tags, hook archetype/windows, primary hook) in tracks.producer_edits via src/lib/producer-store.ts, mirrored in localStorage, because choices must survive reloads and devices.
+- The public /demo route runs browser DSP plus an unauthenticated, non-persisting interpretation server function; demo track ids use the `demo-` prefix so shared phase components play local audio and skip backend sync, and only the Phase 6 brief export requires sign-in.
