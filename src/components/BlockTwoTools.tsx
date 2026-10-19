@@ -402,7 +402,8 @@ export function ProductionQuests({ result, trackId }: { result: FullAnalysis; tr
 }
 
 /* ---------------- Phase 6: Release runway ---------------- */
-export function ReleaseRunway({ result, trackId, trackTitle, audio = null }: { result: FullAnalysis; trackId: string | null; trackTitle: string; audio?: AudioMetrics | null }) {
+/** onLockedExport returns true when it blocked the download (e.g. demo visitor not signed in). */
+export function ReleaseRunway({ result, trackId, trackTitle, audio = null, onLockedExport }: { result: FullAnalysis; trackId: string | null; trackTitle: string; audio?: AudioMetrics | null; onLockedExport?: () => Promise<boolean> }) {
   const p = usePrimaryHook(trackId);
   const secs = useSections(trackId);
   const hook = hookOf(p, result);
@@ -420,7 +421,8 @@ export function ReleaseRunway({ result, trackId, trackTitle, audio = null }: { r
   ];
   const base = date ? new Date(date + "T00:00:00") : null;
   const fmt = (d: number) => base ? new Date(base.getTime() + d * 864e5).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : d === 0 ? "Release" : `${d > 0 ? "+" : ""}${d / 7}w`;
-  const brief = () => {
+  const brief = async () => {
+    if (onLockedExport && (await onLockedExport())) return;
     try {
       const num = (v: number | null | undefined, unit: string, dp = 1) => typeof v === "number" && Number.isFinite(v) ? `${v.toFixed(dp)} ${unit}` : "-- (not measured)";
       const txt = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "--");
@@ -460,7 +462,7 @@ export function ReleaseRunway({ result, trackId, trackTitle, audio = null }: { r
       <label className="flex flex-col gap-1 font-mono text-[10px] uppercase text-text-muted-steel">Target release date
         <input type="date" min={min} value={date} onChange={e => setDate(e.target.value)} className="h-9 rounded-sm border border-surface-border bg-surface-base px-2 text-sm text-text-lcd [color-scheme:dark]" />
       </label>
-      <Button type="button" size="sm" variant="outline" onClick={brief} className="h-9 gap-1.5 border-surface-border text-text-lcd"><Download className="h-3.5 w-3.5" />Download production brief</Button>
+      <Button type="button" size="sm" variant="outline" onClick={() => void brief()} className="h-9 gap-1.5 border-surface-border text-text-lcd"><Download className="h-3.5 w-3.5" />Download production brief</Button>
     </div>
     <ol className="relative space-y-3 border-l border-surface-border pl-5">{steps.map((s, i) => <li key={i} className="relative">
       <span className={`absolute -left-[25px] top-1 h-2.5 w-2.5 rounded-full ${s.d === 0 ? "bg-accent-amber" : "bg-accent-cyan"}`} />
