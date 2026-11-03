@@ -119,6 +119,10 @@ function IntroExperience() {
 
   async function leave() {
     if (finishing) return;
+    if (isDemo) {
+      navigate({ to: "/demo", replace: true });
+      return;
+    }
     setFinishing(true);
     setFinishError(null);
     try {
