@@ -7,6 +7,7 @@ import { resolveTrackAudioUrl } from "@/lib/track-audio";
 import { formatTime } from "@/components/TrackScrubber";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/status-pill";
+import { HandoverReport } from "@/components/HandoverReport";
 import { usePrimaryHook, readSections, type PrimaryHook } from "@/components/RemainingPhases";
 
 type Sec = { label: string; startSec: number; endSec: number };
@@ -409,6 +410,17 @@ export function ReleaseRunway({ result, trackId, trackTitle, audio = null, onLoc
   const hook = hookOf(p, result);
   const [date, setDate] = usePersisted<string>(lsKey("release-date", trackId), "");
   const [min, setMin] = useState("");
+  const [report, setReport] = useState<null | { title: string; detail: string; priority: string; done: boolean }[]>(null);
+  const openReport = () => {
+    const t = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "--");
+    const qs = [
+      ...(result.telemetry?.critical_flag ? [{ title: t(result.telemetry.critical_flag.headline), detail: t(result.telemetry.critical_flag.tactical_action), priority: "high" }] : []),
+      ...(result.improvements ?? []).map(i => ({ title: t(i.area), detail: t(i.suggestion), priority: t(i.priority) })),
+    ];
+    let done: number[] = [];
+    try { const s = localStorage.getItem(lsKey("quests", trackId)); if (s) done = JSON.parse(s); } catch { /* ignore */ }
+    setReport(qs.map((q, i) => ({ ...q, done: done.includes(i) })));
+  };
   useEffect(() => { setMin(new Date().toISOString().slice(0, 10)); }, []);
   const cut = `${formatTime(hook.start)}–${formatTime(Math.min(hook.end, hook.start + 15))}`;
   const steps = [
@@ -458,11 +470,14 @@ export function ReleaseRunway({ result, trackId, trackTitle, audio = null, onLoc
     } catch { toast.error("Could not create the brief."); }
   };
   return <ToolFrame title="Release runway planner" tag="PLAN / NOT FORECAST">
+    <HandoverReport open={report !== null} onClose={() => setReport(null)} onPrint={async () => (onLockedExport ? onLockedExport() : false)}
+      result={result} audio={audio} trackTitle={trackTitle} hook={hook} archetype={p?.archetype ?? null} sections={secs} actions={report ?? []} releaseDate={date} />
     <div className="mb-5 flex flex-wrap items-end gap-3">
       <label className="flex flex-col gap-1 font-mono text-[10px] uppercase text-text-muted-steel">Target release date
         <input type="date" min={min} value={date} onChange={e => setDate(e.target.value)} className="h-9 rounded-sm border border-surface-border bg-surface-base px-2 text-sm text-text-lcd [color-scheme:dark]" />
       </label>
-      <Button type="button" size="sm" variant="outline" onClick={() => void brief()} className="h-9 gap-1.5 border-surface-border text-text-lcd"><Download className="h-3.5 w-3.5" />Download production brief</Button>
+      <Button type="button" size="sm" variant="outline" onClick={() => void brief()} className="h-9 gap-1.5 border-surface-border text-text-lcd"><Download className="h-3.5 w-3.5" />Download text brief</Button>
+      <Button type="button" size="sm" onClick={openReport} className="h-9 gap-1.5">Open studio handover report</Button>
     </div>
     <ol className="relative space-y-3 border-l border-surface-border pl-5">{steps.map((s, i) => <li key={i} className="relative">
       <span className={`absolute -left-[25px] top-1 h-2.5 w-2.5 rounded-full ${s.d === 0 ? "bg-accent-amber" : "bg-accent-cyan"}`} />

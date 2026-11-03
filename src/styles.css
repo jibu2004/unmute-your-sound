@@ -164,3 +164,11 @@
   height: 24px;
   &::-webkit-slider-thumb { width: 18px; height: 18px; }
 }
+
+@media print {
+  @page { margin: 12mm; }
+  body.handover-open > *:not(:has(.handover-root)) { display: none !important; }
+  body.handover-open *:has(.handover-root) > *:not(:has(.handover-root)):not(.handover-root) { display: none !important; }
+  body.handover-open .handover-root { position: static !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
