@@ -29,6 +29,8 @@ export const Route = createFileRoute("/intro")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  validateSearch: (s: Record<string, unknown>): { mode?: "demo" } =>
+    s.mode === "demo" ? { mode: "demo" } : {},
   component: IntroExperience,
 });
 
@@ -43,6 +45,7 @@ type Scene = {
 
 function IntroExperience() {
   const navigate = useNavigate();
+  const isDemo = Route.useSearch().mode === "demo";
   const [index, setIndex] = useState(0);
   const [finishError, setFinishError] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
