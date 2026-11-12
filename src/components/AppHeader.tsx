@@ -31,7 +31,7 @@ export function AppHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/70 backdrop-blur-xl">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-6">
-        <Link to="/" aria-label="UNMUTE home">
+        <Link to="/" aria-label="UNMUTE home" className="flex items-center">
           <UnmuteGlyph height={34} />
         </Link>
         <nav className="flex items-center gap-1">

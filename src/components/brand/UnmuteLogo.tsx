@@ -220,8 +220,7 @@ export function UnmuteSplash({ text = "UNMUTE", onDone, vibrateMs = 2200, holdMs
       onClick={skippable ? () => skipRef.current() : undefined}
       style={{
         position: "fixed", inset: 0, zIndex: 9999, display: "grid", placeItems: "center", background: "#0B0D11",
-        backgroundImage: "linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px)",
-        backgroundSize: "20px 20px", opacity: leaving ? 0 : 1, transition: `opacity ${fadeMs}ms ease`,
+        opacity: leaving ? 0 : 1, transition: `opacity ${fadeMs}ms ease`,
         pointerEvents: leaving ? "none" : "auto", cursor: skippable ? "pointer" : "default",
       }}
     >
