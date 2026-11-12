@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Logo } from "./Logo";
+import { UnmuteGlyph } from "./brand/UnmuteLogo";
 import { LayoutGrid, LogIn, LogOut, Upload, Zap } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -31,7 +31,9 @@ export function AppHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/70 backdrop-blur-xl">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-6">
-        <Logo />
+        <Link to="/" aria-label="UNMUTE home">
+          <UnmuteGlyph height={34} />
+        </Link>
         <nav className="flex items-center gap-1">
           {items.map((it) => {
             const active = pathname === it.to || pathname.startsWith(it.to + "/");

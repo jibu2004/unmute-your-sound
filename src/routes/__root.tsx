@@ -1,4 +1,5 @@
-import { lazy } from "react";
+import { lazy, useEffect, useState } from "react";
+import { UnmuteSplash } from "@/components/brand/UnmuteLogo";
 import { Outlet, Link, createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import { Toaster } from "sonner";
 
@@ -67,6 +68,9 @@ export const Route = createRootRoute({
       { name: "twitter:description", content: "AI-powered music intelligence for independent producers." },
     ],
     links: [
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&display=swap" },
       {
         rel: "stylesheet",
         href: appCss,
@@ -101,9 +105,23 @@ function RootShell({ children }: { children: React.ReactNode }) {
 }
 
 function RootComponent() {
+  // null = not yet known (SSR / pre-hydration): keep a plain cover so the app doesn't flash before the splash
+  const [booted, setBooted] = useState<boolean | null>(null);
+  useEffect(() => {
+    setBooted(sessionStorage.getItem("unmute-booted") === "1");
+  }, []);
   return (
     <>
       <Outlet />
+      {booted === null && <div aria-hidden style={{ position: "fixed", inset: 0, zIndex: 9999, background: "#0B0D11" }} />}
+      {booted === false && (
+        <UnmuteSplash
+          onDone={() => {
+            sessionStorage.setItem("unmute-booted", "1");
+            setBooted(true);
+          }}
+        />
+      )}
       <Toaster theme="dark" />
     </>
   );
