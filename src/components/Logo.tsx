@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { UnmuteGlyph } from "@/components/brand/UnmuteLogo";
+import { UnmuteLockup } from "@/components/brand/UnmuteLockup";
 
 export function Logo({ className = "" }: { className?: string }) {
   return (
     <Link to="/" aria-label="UNMUTE home" className={`flex items-center ${className}`}>
-      <UnmuteGlyph height={44} />
+      <UnmuteLockup height={44} />
     </Link>
   );
 }
