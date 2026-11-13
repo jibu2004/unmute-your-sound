@@ -1,29 +1,23 @@
 import { UNMUTE_BRAND } from "./UnmuteLogo";
 
-const BARS = [0.35, 0.6, 0.85, 1, 0.75, 0.5, 0.3];
+const BARS = [0.45, 0.75, 1, 0.75, 0.45];
 
-/** Nav lockup: cyan waveform sits above the M (never behind it), plus the UNMUTE wordmark. */
+/** Nav mark: standalone M with 5 cyan bars behind it; dark cutout keeps the letter crisp. */
 export function UnmuteLockup({ height = 44 }: { height?: number }) {
-  const barZone = height * 0.32;
-  const mSize = height * 0.62;
-  const mWidth = mSize * 1.05;
-  const bw = Math.max(2, height / 18);
-  const gap = (mWidth - bw * BARS.length) / (BARS.length - 1);
+  const w = height * 1.05;
+  const bw = height / 9;
+  const span = w * 0.78;
+  const gap = (span - bw * BARS.length) / (BARS.length - 1);
+  const x0 = (w - span) / 2;
+  const mid = height / 2;
   return (
-    <span className="flex items-center gap-3" style={{ height }}>
-      <svg width={mWidth} height={height} viewBox={`0 0 ${mWidth} ${height}`} aria-hidden="true" style={{ display: "block", overflow: "visible" }}>
-        <g style={{ filter: `drop-shadow(0 0 3px ${UNMUTE_BRAND.barGlow})` }}>
-          {BARS.map((v, i) => {
-            const h = Math.max(bw, (barZone - 3) * v);
-            return <rect key={i} x={i * (bw + gap)} y={barZone - 3 - h} width={bw} height={h} rx={bw / 2} fill={UNMUTE_BRAND.bar} />;
-          })}
-        </g>
-        <text x={mWidth / 2} y={height - 1} textAnchor="middle" fill="#F2F4F8"
-          style={{ fontFamily: UNMUTE_BRAND.font, fontWeight: 900, fontSize: mSize, filter: "drop-shadow(0 1px 2px rgba(0,0,0,.7))" }}>M</text>
-      </svg>
-      <span style={{ fontFamily: UNMUTE_BRAND.font, fontWeight: 700, fontSize: height * 0.36, letterSpacing: "0.22em", color: "#F2F4F8", lineHeight: 1 }}>
-        UNMUTE
-      </span>
-    </span>
+    <svg width={w} height={height} viewBox={`0 0 ${w} ${height}`} role="img" aria-label="UNMUTE" style={{ display: "block" }}>
+      {BARS.map((v, i) => {
+        const h = height * 0.9 * v;
+        return <rect key={i} x={x0 + i * (bw + gap)} y={mid - h / 2} width={bw} height={h} rx={bw / 2} fill="#33E1DB" fillOpacity={0.85} />;
+      })}
+      <text x={w / 2} y={mid} dominantBaseline="central" textAnchor="middle" fill="#F2F4F8" stroke="#090A0E" strokeWidth={2} strokeLinejoin="round"
+        style={{ fontFamily: UNMUTE_BRAND.font, fontWeight: 900, fontSize: height * 0.72, paintOrder: "stroke fill" }}>M</text>
+    </svg>
   );
 }
