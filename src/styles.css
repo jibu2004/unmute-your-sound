@@ -59,14 +59,14 @@
   --radius: 0.75rem;
 
   /* Studio Hardware roles — the existing semantic utilities inherit these everywhere. */
-  --studio-canvas: #0a0a0c;
-  --studio-panel: #14151b;
-  --studio-line: #22232b;
+  --studio-canvas: #090a0e;
+  --studio-panel: #171a24;
+  --studio-line: #2a2e3d;
   --studio-amber: #ff9e0b;
   --studio-alert: #ef4444;
   --studio-cyan: #00e5ff;
   --studio-white: #f4f4f5;
-  --studio-steel: #94a3b8;
+  --studio-steel: #b4c2d6;
 
   --background: var(--studio-canvas);
   --foreground: var(--studio-white);
@@ -171,4 +171,11 @@
   body.handover-open *:has(.handover-root) > *:not(:has(.handover-root)):not(.handover-root) { display: none !important; }
   body.handover-open .handover-root { position: static !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* Dark-mode depth: Tailwind shadow scale tuned for dark surfaces */
+@theme {
+  --shadow-sm: 0 2px 6px -1px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --shadow: 0 10px 30px -10px rgb(0 0 0 / 0.65), 0 2px 8px -2px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --shadow-md: 0 14px 36px -12px rgb(0 0 0 / 0.7), 0 3px 10px -3px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.05);
 }
