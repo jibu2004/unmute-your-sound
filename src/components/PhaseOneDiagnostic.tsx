@@ -247,6 +247,27 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
         }
       />
 
+      {(audio?.mir || result.mixChecks?.length) && <section aria-label="Mix checks" className="rounded-md border border-surface-border bg-surface-panel p-4 shadow-sm md:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div><h3 className="text-lg font-semibold">Mix checks</h3><p className="mt-1 text-xs text-text-muted-steel">Pass or fix is decided by measured math only. The AI just explains flagged items.</p></div>
+          <StatusPill>MEDIAN TRACK DNA · LOUDEST 15% EXCLUDED</StatusPill>
+        </div>
+        {audio?.mir && <div className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-surface-border bg-surface-border sm:grid-cols-4">
+          {([["Median crest", `${audio.mir.global_track_dna.median_crest_factor_db} dB`], ["Low-end hits / s", String(audio.mir.global_track_dna.percussive_onset_rate)], ["Vocal-mid ratio", String(audio.mir.global_track_dna.vocal_midrange_ratio)], ["Sub correlation", audio.mir.global_track_dna.sub_stereo_correlation != null ? String(audio.mir.global_track_dna.sub_stereo_correlation) : "--"], ["Brightness", `${audio.mir.global_track_dna.tonal_brightness_centroid_hz} Hz`], ["Hook window", `${formatTime(audio.mir.peak_and_hook_events.hook_window[0])}–${formatTime(audio.mir.peak_and_hook_events.hook_window[1])}`], ["Hook surge", `${audio.mir.peak_and_hook_events.hook_surge_delta_db} dB`], ["Masking band", audio.mir.peak_and_hook_events.masking_alert_band?.replace(/_/g, " ") ?? "None"]] as const).map(([label, value]) => (
+            <div key={label} className="bg-surface-panel p-3"><div className="font-mono text-[10px] uppercase text-text-muted-steel">{label}</div><div className="mt-1 font-mono text-sm tabular-nums text-text-lcd">{value}</div></div>
+          ))}
+        </div>}
+        {result.mixChecks?.length ? <ul className="divide-y divide-surface-border border-y border-surface-border">
+          {result.mixChecks.map((c) => (
+            <li key={c.flag} className="grid gap-2 py-4 md:grid-cols-[200px_1fr_1fr] md:gap-4">
+              <div><StatusPill tone={c.status === "fix" ? "amber" : undefined}>{c.status === "fix" ? "MIX FIX" : c.status === "pass" ? "RELEASE-READY / PASS" : "UNMEASURED"}</StatusPill><p className="mt-2 text-sm text-text-lcd">{c.label}</p><p className="font-mono text-xs text-text-muted-steel">{c.cited_value}</p></div>
+              <div><p className="font-mono text-[10px] uppercase text-text-muted-steel">For the artist</p><p className="mt-1 text-sm text-text-lcd">{c.artist_summary}</p></div>
+              <div><p className="font-mono text-[10px] uppercase text-text-muted-steel">For the engineer</p><p className="mt-1 font-mono text-xs text-text-lcd">{c.engineer_daw_spec}</p></div>
+            </li>
+          ))}
+        </ul> : <p className="text-xs text-text-muted-steel">Re-run the analysis to get pass/fix checks for this track.</p>}
+      </section>}
+
        {result.signal && <section aria-label="Signal interpretation" className="grid gap-4 border-y border-surface-border py-5 sm:grid-cols-2">
          {Object.entries(result.signal).map(([label, value]) => <div key={label}><h3 className="font-mono text-xs uppercase text-accent-cyan">{label === "structure" ? "Level structure" : label}</h3><p className="mt-2 text-sm text-text-lcd">{value}</p></div>)}
        </section>}

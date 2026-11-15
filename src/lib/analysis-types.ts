@@ -60,6 +60,7 @@ export type FullAnalysis = {
   source?: "signal-only";
   signal?: { dynamics: string; loudness: string; timing: string; structure: string };
   cards?: InsightCard[];
+  mixChecks?: MixCheck[];
   telemetry?: {
     release_score: number | null;
     critical_flag: { timestamp: string; headline: string; tactical_action: string };
@@ -79,4 +80,15 @@ export type InsightCard = {
   observation: string;
   inference: string;
   action: string;
+  artist_summary?: string;
+  engineer_daw_spec?: string;
+};
+
+export type MixCheck = {
+  flag: "clipping_risk" | "low_mid_mud" | "over_compressed" | "sub_phase_issue" | "lead_masking_at_hook";
+  label: string;
+  status: "fix" | "pass" | "unmeasured";
+  cited_value: string;
+  artist_summary: string;
+  engineer_daw_spec: string;
 };

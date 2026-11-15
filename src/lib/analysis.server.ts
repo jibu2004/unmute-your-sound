@@ -1,6 +1,6 @@
 // Server-only telemetry interpretation. Gemini receives only browser-measured JSON, never audio.
 import { z } from "zod";
-import type { FullAnalysis, InsightCard } from "./analysis-types";
+import type { FullAnalysis, InsightCard, MixCheck } from "./analysis-types";
 import type { AudioMetrics } from "./audio-metrics";
 export type { AudioMetrics } from "./audio-metrics";
 
@@ -9,7 +9,9 @@ export const MODELS = ["gemini-2.5-flash", "gemini-flash-lite-latest"] as const;
 
 const text = z.string().trim().min(1).max(400);
 const score = z.number().min(0).max(100);
-const cardSchema = z.object({ metric: z.string().trim().min(1).max(60), cited_value: z.string().trim().min(1).max(40), observation: text, inference: text, action: text });
+const cardSchema = z.object({ metric: z.string().trim().min(1).max(60), cited_value: z.string().trim().min(1).max(40), observation: text, inference: text, action: text, artist_summary: text.optional(), engineer_daw_spec: text.optional() });
+const FLAGS = ["clipping_risk", "low_mid_mud", "over_compressed", "sub_phase_issue", "lead_masking_at_hook"] as const;
+const mixFixSchema = z.object({ flag: z.enum(FLAGS), artist_summary: text, engineer_daw_spec: text });
 const PLATFORMS = ["Spotify", "TikTok", "SoundCloud", "Club / DJ sets", "YouTube", "Instagram Reels", "Apple Music"] as const;
 const strategySchema = z.object({
   hook: z.object({ hook_potential: score, replay_potential: score, rationale: text }),
@@ -23,12 +25,12 @@ const strategySchema = z.object({
   }),
   release: z.object({ release_cadence: text, upload_frequency: text, retention_strategy: text, growth_insight: text }),
 });
-const reportSchema = z.object({ cards: z.array(cardSchema).min(1).max(6), summary: text, strategy: strategySchema });
+const reportSchema = z.object({ cards: z.array(cardSchema).min(1).max(6), summary: text, strategy: strategySchema, mix_fixes: z.array(mixFixSchema).max(5).optional() });
 const S = { type: "string" }, N = { type: "number" };
 const cardJson = {
   type: "object",
-  properties: { metric: S, cited_value: S, observation: S, inference: S, action: S },
-  required: ["metric", "cited_value", "observation", "inference", "action"],
+  properties: { metric: S, cited_value: S, observation: S, inference: S, action: S, artist_summary: S, engineer_daw_spec: S },
+  required: ["metric", "cited_value", "observation", "inference", "action", "artist_summary", "engineer_daw_spec"],
 };
 const obj = (props: Record<string, unknown>) => ({ type: "object", properties: props, required: Object.keys(props) });
 const platformEnum = { type: "string", enum: [...PLATFORMS] };
@@ -38,7 +40,7 @@ const strategyJson = obj({
   platforms: obj({ best_platform: platformEnum, release_approach: S, ranking: { type: "array", items: obj({ platform: platformEnum, fit_score: N, reason: S }) } }),
   release: obj({ release_cadence: S, upload_frequency: S, retention_strategy: S, growth_insight: S }),
 });
-const responseSchema = obj({ cards: { type: "array", items: cardJson }, summary: S, strategy: strategyJson });
+const responseSchema = obj({ cards: { type: "array", items: cardJson }, summary: S, strategy: strategyJson, mix_fixes: { type: "array", items: obj({ flag: { type: "string", enum: [...FLAGS] }, artist_summary: S, engineer_daw_spec: S }) } });
 
 const SYSTEM = `You are UNMUTE, an experienced mix engineer and streaming strategist for bedroom producers.
 You receive ONLY a JSON telemetry payload measured in the browser. You never hear the audio.
@@ -61,6 +63,11 @@ PART B — "strategy" (AI strategic estimates, derived from the energy/loudness 
 - Strategy is guidance, not a forecast: no stream counts, follower numbers or money. Only numbers allowed: the 0–100 scores, payload values, and simple counts of days/weeks/posts.
 - Make strategy specific to THIS track: reference its measured tempo, key, loudness and energy-lift timing, and the declared genre/goal. Avoid advice that would apply to any song.
 - Never claim to know lyrics or instruments.
+NEURO-SYMBOLIC RULES (when dna_* / hook_* / flag_* keys are present):
+- Genre, mood & audience rule: classify genre feel, listener personas and playlist/platform fit ONLY from the median track DNA (dna_percussive_onset_rate, dna_vocal_midrange_ratio, dna_estimated_bpm, dna_median_crest_factor_db, dna_band_* and dna_brightness_centroid_hz). These medians exclude the loudest 15% of the song. Never call a track Rock/Gym/EDM/aggressive because of hook_* values — a single loud solo or drop must not define the whole song.
+- Hook & climax rule: use hook_* keys ONLY to explain why hook_window_start/end works as a 15-second social/release clip and whether the lead at that timestamp needs gain staging or EQ carving.
+- Zero-hallucination rule: "mix_fixes" may contain ONLY flags whose flag_* value is 1. Never write a mix fix for a flag with value 0 (it is Release-Ready / Pass). Every card and fix must cite the exact measured metric.
+- Bilingual output: every card and mix fix gives "artist_summary" (plain-English musical takeaway, no jargon) and "engineer_daw_spec" (exact Hz, dB, Q, ratio or threshold for the mix/master engineer, e.g. "Bell cut 350 Hz, Q 1.4, -2.5 dB on the mix bus"). Prescriptive parameters belong only in engineer_daw_spec.
 Return strict JSON only.`;
 
 export type TrackContext = {
@@ -136,7 +143,48 @@ export function buildTelemetry(audio: AudioMetrics): Telemetry {
     spectrum_bass_pct: audio.spectrum?.bassPct ?? null,
     spectrum_mid_pct: audio.spectrum?.midPct ?? null,
     spectrum_high_pct: audio.spectrum?.highPct ?? null,
+    ...mirTelemetry(audio),
   };
+}
+
+const BAND_SHORT: Record<string, string> = { sub_20_60: "sub_20_60hz", bass_60_250: "bass_60_250hz", low_mid_250_500: "low_mid_250_500hz", mid_500_2k: "mid_500_2khz", presence_2k_5k: "presence_2k_5khz", brilliance_5k_10k: "brilliance_5k_10khz", air_10k_20k: "air_10k_20khz" };
+
+/** Flatten median DNA, hook events and verified flags (1 = true, 0 = false) into telemetry keys. */
+export function mirTelemetry(audio: AudioMetrics): Telemetry {
+  const m = audio.mir;
+  if (!m) return {};
+  const d = m.global_track_dna, e = m.peak_and_hook_events, f = m.verified_flags;
+  const out: Telemetry = {
+    dna_median_rms_db: d.median_rms_db, dna_median_crest_factor_db: d.median_crest_factor_db,
+    dna_percussive_onset_rate: d.percussive_onset_rate, dna_vocal_midrange_ratio: d.vocal_midrange_ratio,
+    dna_sub_stereo_correlation: d.sub_stereo_correlation, dna_estimated_bpm: d.estimated_bpm,
+    dna_brightness_centroid_hz: d.tonal_brightness_centroid_hz,
+    hook_window_start_seconds: e.hook_window[0], hook_window_end_seconds: e.hook_window[1],
+    hook_surge_delta_db: e.hook_surge_delta_db, hook_lead_band_surge_db: e.lead_band_surge_db,
+  };
+  for (const [k, v] of Object.entries(d.spectral_bands_median_db)) out[`dna_band_${BAND_SHORT[k] ?? k}_db`] = v;
+  for (const [k, v] of Object.entries(f)) out[`flag_${k}`] = v ? 1 : 0;
+  return out;
+}
+
+const FLAG_INFO: Record<MixCheck["flag"], { label: string; cite: (a: AudioMetrics) => string | null; pass: string }> = {
+  clipping_risk: { label: "Clipping / true peak", cite: a => a.mir?.peak_and_hook_events.true_peak_dbtp != null ? `${a.mir.peak_and_hook_events.true_peak_dbtp} dBTP` : null, pass: "True peak stays at or below -1.0 dBTP." },
+  low_mid_mud: { label: "Low-mid mud", cite: a => { const b = a.mir?.global_track_dna.spectral_bands_median_db; return b ? `${Math.round((b.low_mid_250_500 - b.bass_60_250) * 10) / 10} dB (250–500 Hz vs 60–250 Hz)` : null; }, pass: "Low-mids sit no more than 2.5 dB above the bass band." },
+  over_compressed: { label: "Over-compression", cite: a => a.mir ? `${a.mir.global_track_dna.median_crest_factor_db} dB median crest` : null, pass: "Median crest factor is 6.5 dB or more, so transients still punch." },
+  sub_phase_issue: { label: "Sub phase / mono", cite: a => a.mir?.global_track_dna.sub_stereo_correlation != null ? `${a.mir.global_track_dna.sub_stereo_correlation} correlation <150 Hz` : null, pass: "Low end below 150 Hz is mono-compatible (correlation ≥ 0.7)." },
+  lead_masking_at_hook: { label: "Lead masking at hook", cite: a => a.mir ? `+${a.mir.peak_and_hook_events.lead_band_surge_db} dB (1.2–3.5 kHz at hook)` : null, pass: "The 1.2–3.5 kHz lead band rises 4 dB or less at the hook." },
+};
+
+/** Every check is decided by math; the AI only writes wording for checks already flagged true. */
+export function buildMixChecks(audio: AudioMetrics, fixes: { flag: MixCheck["flag"]; artist_summary: string; engineer_daw_spec: string }[]): MixCheck[] {
+  const m = audio.mir;
+  return (Object.keys(FLAG_INFO) as MixCheck["flag"][]).map(flag => {
+    const info = FLAG_INFO[flag], cited = info.cite(audio);
+    if (!m || cited == null) return { flag, label: info.label, status: "unmeasured", cited_value: "--", artist_summary: "Not measured for this file.", engineer_daw_spec: "--" };
+    if (!m.verified_flags[flag]) return { flag, label: info.label, status: "pass", cited_value: cited, artist_summary: `Release-Ready / Pass. ${info.pass}`, engineer_daw_spec: "No change needed." };
+    const fx = fixes.find(x => x.flag === flag);
+    return { flag, label: info.label, status: "fix", cited_value: cited, artist_summary: fx?.artist_summary ?? "Measured issue — see engineer spec.", engineer_daw_spec: fx?.engineer_daw_spec ?? "Review this area with your engineer." };
+  });
 }
 
 /** Grounding check: keep only cards whose numbers all come from the payload. */
@@ -166,7 +214,7 @@ export function telemetryPrompt(telemetry: Telemetry, title?: string, ctx?: Part
     ctx?.artistIntention ? `Artist intention: ${ctx.artistIntention}` : "",
     ctx?.referenceTracks ? `Reference tracks: ${ctx.referenceTracks}` : "",
   ].filter(Boolean).join("\n");
-  return `${lines}\nTelemetry JSON (null = unmeasured):\n${JSON.stringify(telemetry, null, 2)}\nReturn 4–6 cards, each citing one different non-null metric (prefer tempo, spectrum, loudness, true peak, dynamics), plus a one-sentence summary that mentions the measured tempo and key when available.`;
+  return `${lines}\nTelemetry JSON (null = unmeasured):\n${JSON.stringify(telemetry, null, 2)}\nReturn 4–6 cards (each with artist_summary and engineer_daw_spec), plus mix_fixes only for flag_* keys equal to 1. Cards each cite one different non-null metric (prefer tempo, spectrum, loudness, true peak, dynamics), plus a one-sentence summary that mentions the measured tempo and key when available.`;
 }
 
 export async function interpretTrack(apiKey: string, track: TrackContext, audio: AudioMetrics | null): Promise<{ report: FullAnalysis; model: string }> {
@@ -198,6 +246,7 @@ export async function interpretTrack(apiKey: string, track: TrackContext, audio:
   return { model, report: {
     source: "signal-only",
     cards,
+    mixChecks: buildMixChecks(audio, (parsed.data.mix_fixes ?? []).filter(fx => audio.mir?.verified_flags[fx.flag] === true)),
     telemetry: {
       release_score: r((st.hook.hook_potential + st.audience.engagement_estimate + (ranking[0]?.fit_score ?? 0)) / 3),
       critical_flag: { timestamp: timeLabel(liftStart), headline: `${lead.cited_value} — ${lead.metric.replace(/_/g, " ")}`, tactical_action: lead.action },

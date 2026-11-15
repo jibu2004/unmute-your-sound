@@ -1,4 +1,5 @@
 import { labelArrangement, type AudioMetrics } from "./audio-metrics";
+import { computeMir, type MirTelemetry } from "./mir-dsp";
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 const db = (v: number) => 20 * Math.log10(Math.max(v, 1e-9));
@@ -147,6 +148,7 @@ export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<A
     let spectrum: AudioMetrics["spectrum"] = null;
     let monoRef: Float32Array | null = null;
     let hook: { startSec: number; endSec: number; repetitionPct: number } | null = null;
+    let mir: MirTelemetry | null = null;
     try {
       const mono = mixMono(channels);
       const tempo = detectTempo(mono, fs);
@@ -156,6 +158,7 @@ export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<A
       spectrum = spectralBands(mono, fs);
       hook = detectHookCandidate(mono, fs, levels, duration);
       monoRef = mono;
+      try { mir = computeMir({ channels, mono, fs, duration, truePeakDbtp, integratedLufs, bpm }); } catch { mir = null; }
     } catch { /* leave musical metrics null */ }
     const labelled = labelArrangement(sections, duration, hook?.startSec, hook?.endSec).map(sec => {
       let bands: { sub: number; bass: number; mid: number; high: number } | null = null;
@@ -170,7 +173,7 @@ export async function processAudio(file: Blob, ctx: UserContext = {}): Promise<A
       source: "browser-dsp", durationSeconds: duration,
       bpm, tempoConfidence, musicalKey, scale: mode, keyConfidence, spectrum, energy, mood: moodFrom(mode, bpm, energy),
       samplePeakDbfs: round1(db(peak)), truePeakDbtp, integratedLufs, crestFactorDb, loudnessRangeLu, energyLiftSec,
-      hookStartSec: hook?.startSec ?? null, hookEndSec: hook?.endSec ?? null, hookRepetitionPct: hook?.repetitionPct ?? null,
+      hookStartSec: hook?.startSec ?? null, hookEndSec: hook?.endSec ?? null, hookRepetitionPct: hook?.repetitionPct ?? null, mir,
       loudnessImpression: "Not assessed", vocalPresence: ctx.vocalPresence ? `${ctx.vocalPresence} (artist-declared)` : "Not declared", instrumentation: [],
       productionNotes: "BS.1770-4 loudness, 4x true peak, spectral-flux tempo, Krumhansl-Schmuckler key and FFT band balance, all measured in the browser. Section names are estimated from level changes and the repeated hook window.", sections: labelled,
     };

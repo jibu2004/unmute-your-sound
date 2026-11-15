@@ -1,3 +1,4 @@
+import { BAND_KEYS, verifyFlags, type MirTelemetry, type BandKey } from "./mir-dsp";
 // Browser-derived signal summary. No recording bytes are sent to the AI service.
 export type AudioMetrics = {
   source: "browser-dsp";
@@ -38,6 +39,8 @@ export type AudioMetrics = {
   instrumentation: string[];
   productionNotes: string;
   sections: ArrangementSection[];
+  /** Median track DNA + hook events + math-only verified flags (sliding-window DSP). */
+  mir?: MirTelemetry | null;
 };
 
 export type BandShare = { sub: number; bass: number; mid: number; high: number };
@@ -110,6 +113,7 @@ export function validateAudioMetrics(value: unknown): AudioMetrics {
     instrumentation: [],
     productionNotes: "Browser-measured loudness, true peak, tempo, key and spectral balance; section names are estimated from level changes and the repeated hook window.",
     sections: m.sections.map(s => ({ label: s.label, startSec: s.startSec, endSec: s.endSec, note: s.note, bands: bandsOf(s.bands) })),
+    mir: mirOf(m.mir, duration),
   };
 }
 
@@ -119,4 +123,31 @@ function bandsOf(b: unknown): BandShare | null {
   const v = (k: string) => (typeof o[k] === "number" && Number.isFinite(o[k]) && (o[k] as number) >= 0 && (o[k] as number) <= 100 ? (o[k] as number) : null);
   const r = { sub: v("sub"), bass: v("bass"), mid: v("mid"), high: v("high") };
   return Object.values(r).every(x => x !== null) ? (r as BandShare) : null;
+}
+
+/** Validate client MIR numbers and recompute verified flags server-side (never trust client flags). */
+function mirOf(v: unknown, duration: number): MirTelemetry | null {
+  try {
+    if (!v || typeof v !== "object") return null;
+    const o = v as MirTelemetry, d = o.global_track_dna, e = o.peak_and_hook_events;
+    const n = (x: unknown, lo: number, hi: number) => { if (typeof x !== "number" || !Number.isFinite(x) || x < lo || x > hi) throw new Error("bad"); return x; };
+    const nn = (x: unknown, lo: number, hi: number) => (x == null ? null : n(x, lo, hi));
+    const bands = Object.fromEntries(BAND_KEYS.map(k => [k, n(d.spectral_bands_median_db?.[k], -200, 60)])) as Record<BandKey, number>;
+    const dna = {
+      median_rms_db: n(d.median_rms_db, -200, 12), estimated_integrated_lufs: nn(d.estimated_integrated_lufs, -100, 5),
+      median_crest_factor_db: n(d.median_crest_factor_db, 0, 80), percussive_onset_rate: n(d.percussive_onset_rate, 0, 50),
+      spectral_bands_median_db: bands, vocal_midrange_ratio: n(d.vocal_midrange_ratio, 0, 1e9),
+      sub_stereo_correlation: nn(d.sub_stereo_correlation, -1, 1), estimated_bpm: nn(d.estimated_bpm, 40, 250),
+      tonal_brightness_centroid_hz: n(d.tonal_brightness_centroid_hz, 0, 30000),
+    };
+    if (!Array.isArray(e.hook_window)) return null;
+    const hs = n(e.hook_window[0], 0, duration + 1), he = n(e.hook_window[1], 0, duration + 1);
+    if (he <= hs) return null;
+    const ev = {
+      hook_window: [hs, he] as [number, number], true_peak_dbtp: nn(e.true_peak_dbtp, -150, 12),
+      hook_surge_delta_db: n(e.hook_surge_delta_db, -100, 100), lead_band_surge_db: n(e.lead_band_surge_db, -100, 100),
+      masking_alert_band: e.masking_alert_band && (BAND_KEYS as readonly string[]).includes(e.masking_alert_band) ? e.masking_alert_band : null,
+    };
+    return { global_track_dna: dna, peak_and_hook_events: ev, verified_flags: verifyFlags(dna, ev), windows: n(o.windows, 1, 100000) };
+  } catch { return null; }
 }
