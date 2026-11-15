@@ -153,7 +153,7 @@ function Insights() {
   return (
     <div className="min-h-screen bg-surface-base">
       <AppHeader />
-      <main className="mx-auto max-w-7xl px-6 py-10 xl:pr-[364px]">
+      <main className="mx-auto max-w-7xl px-6 py-10">
         <div>
           <div className="text-xs uppercase tracking-[0.06em] text-muted-foreground">Analysis · {active.label}</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight md:text-4xl">

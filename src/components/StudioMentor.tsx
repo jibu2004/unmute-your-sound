@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, ChevronRight, ChevronLeft, Send, Check, X } from "lucide-react";
+import { Bot, ChevronLeft, Send, Check, X } from "lucide-react";
 import type { AudioMetrics } from "@/lib/audio-metrics";
 import { DAWS, CHECKLISTS, QUICK, answer, activeFlags, recipe, type MentorDaw, type MentorMode, type MentorPhase } from "@/lib/studio-mentor";
 
@@ -7,7 +7,7 @@ type Msg = { from: "me" | "mentor"; text: string };
 const load = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } };
 
 export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; audio: AudioMetrics | null; trackId: string }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [daw, setDaw] = useState<MentorDaw>("Ableton Live");
   const [mode, setMode] = useState<MentorMode>("mentor");
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -18,31 +18,30 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
 
   useEffect(() => {
     setDaw(load("unmute-mentor:daw", "Ableton Live")); setMode(load("unmute-mentor:mode", "mentor"));
-    setOpen(load("unmute-mentor:open", window.innerWidth >= 1280));
+    
     setMsgs(load(`${key}:msgs`, [])); setDone(load(`${key}:done`, {}));
   }, [key]);
   useEffect(() => { localStorage.setItem("unmute-mentor:daw", JSON.stringify(daw)); }, [daw]);
   useEffect(() => { localStorage.setItem("unmute-mentor:mode", JSON.stringify(mode)); }, [mode]);
-  useEffect(() => { localStorage.setItem("unmute-mentor:open", JSON.stringify(open)); }, [open]);
-  useEffect(() => { localStorage.setItem(`${key}:msgs`, JSON.stringify(msgs.slice(-40))); end.current?.scrollIntoView({ block: "end" }); }, [msgs, key]);
+    useEffect(() => { localStorage.setItem(`${key}:msgs`, JSON.stringify(msgs.slice(-40))); end.current?.scrollIntoView({ block: "end" }); }, [msgs, key]);
   useEffect(() => { localStorage.setItem(`${key}:done`, JSON.stringify(done)); }, [done, key]);
 
   const ask = (text: string) => { if (!text.trim()) return; setMsgs((m) => [...m, { from: "me", text }, { from: "mentor", text: answer(text, { a: audio, daw, mode }) }]); setQ(""); };
-  const flags = activeFlags(audio);
+  const flags = Array.from(new Set(activeFlags(audio)));
 
   if (!open) return (
     <button type="button" onClick={() => setOpen(true)} aria-label="Open Studio Mentor"
-      className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-sm border border-accent-cyan/40 bg-surface-panel px-3 py-3 text-sm text-text-lcd shadow-lg xl:bottom-auto xl:top-1/2 xl:h-40 xl:w-12 xl:flex-col xl:justify-center xl:px-0">
-      <Bot className="h-5 w-5 text-accent-cyan" /><span className="xl:[writing-mode:vertical-rl]">Mentor</span>
+      className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full border border-accent-cyan/40 bg-surface-panel px-4 py-3 text-sm font-medium text-text-lcd shadow-2xl transition-transform hover:scale-105">
+      <Bot className="h-5 w-5 text-accent-cyan" /><span>Ask Mentor</span>
     </button>
   );
 
   return (
-    <aside aria-label="Studio Mentor" className="fixed inset-x-0 bottom-0 z-40 flex max-h-[75vh] flex-col border-t border-surface-border bg-surface-panel shadow-2xl xl:inset-x-auto xl:right-0 xl:top-16 xl:max-h-none xl:w-[340px] xl:border-l xl:border-t-0">
+    <aside aria-label="Studio Mentor" className="fixed inset-x-2 bottom-2 z-50 flex h-[75vh] flex-col overflow-hidden rounded-lg border border-surface-border bg-surface-panel shadow-2xl sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-6rem)] sm:w-[380px]">
       <header className="flex items-center justify-between border-b border-surface-border px-4 py-3">
         <div className="flex items-center gap-2"><Bot className="h-5 w-5 text-accent-cyan" /><span className="font-mono text-xs uppercase tracking-wider text-text-lcd">Studio Mentor</span></div>
         <button type="button" onClick={() => setOpen(false)} aria-label="Collapse Studio Mentor" className="text-text-muted-steel hover:text-text-lcd">
-          <X className="h-4 w-4 xl:hidden" /><ChevronRight className="hidden h-4 w-4 xl:block" />
+          <X className="h-4 w-4" />
         </button>
       </header>
       <div className="flex gap-2 border-b border-surface-border px-4 py-2">

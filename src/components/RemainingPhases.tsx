@@ -333,7 +333,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
       primary={<>
         <div className="mb-4">
           <p className="mb-2 font-mono text-xs uppercase text-text-muted-steel">Hook archetype{archetype === null ? " · detecting…" : ""}</p>
-          <div role="radiogroup" aria-label="Hook archetype" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          <div role="radiogroup" aria-label="Hook archetype" className="grid gap-2 sm:grid-cols-2">
             {ARCHETYPES.map(a => <button key={a.id} type="button" role="radio" aria-checked={kind === a.id} onClick={() => chooseArchetype(a.id)}
               className={`border px-3 py-2 text-left transition-colors ${kind === a.id ? "border-accent-amber bg-accent-amber/10 text-accent-amber" : "border-surface-border bg-surface-panel text-text-muted-steel hover:text-text-lcd"}`}>
               <span className="block font-mono text-xs uppercase">{a.icon} {a.label}</span><span className="mt-1 block text-xs text-text-muted-steel">{a.hint}</span></button>)}

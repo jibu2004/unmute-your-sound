@@ -181,7 +181,7 @@ function DemoReportView({ report, onReset }: { report: DemoReport; onReset: () =
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-6 py-10 pb-32 xl:pr-[364px]">
+    <main className="mx-auto max-w-7xl px-6 py-10 pb-32">
       <StudioMentor phase={phase} audio={audio} trackId={trackId} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
