@@ -12,6 +12,7 @@ import { RotateCw } from "lucide-react";
 import { HookPhase, AudiencePhase, PlatformsPhase, ImprovementsPhase, ConsistencyPhase } from "@/components/RemainingPhases";
 import { Button } from "@/components/ui/button";
 import { InsightsReview } from "@/components/InsightsReview";
+import { StudioMentor } from "@/components/StudioMentor";
 import { PhaseOneDiagnostic } from "@/components/PhaseOneDiagnostic";
 
 type Stored = {
@@ -151,7 +152,7 @@ function Insights() {
   return (
     <div className="min-h-screen bg-surface-base">
       <AppHeader />
-      <main className="mx-auto max-w-7xl px-6 py-10">
+      <main className="mx-auto max-w-7xl px-6 py-10 xl:pr-[364px]">
         <div>
           <div className="text-xs uppercase tracking-[0.06em] text-muted-foreground">Analysis · {active.label}</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight md:text-4xl">
@@ -195,7 +196,8 @@ function Insights() {
           </aside>
 
           {/* Content */}
-           <section className="min-w-0" key={active.key}>
+           <StudioMentor phase={active.key} audio={data.audio ?? null} trackId={data.trackId} />
+           <section className="min-w-0 pb-32 xl:pb-0" key={active.key}>
             {active.key === "processing" && <PhaseOneDiagnostic result={result} audio={data.audio} trackId={data.trackId} durationSeconds={data.durationSeconds} />}
             {active.key === "processing" && <InsightsReview data={data.report} onUpdated={(updated) => setData({
               input: { trackName: updated.trackTitle, genre: updated.genre ?? undefined },

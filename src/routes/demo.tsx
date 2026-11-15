@@ -4,6 +4,7 @@ import { Sparkles, CheckCircle2, Users, Target, Wand2, Repeat, ArrowRight, Arrow
 import { toast } from "sonner";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
+import { StudioMentor } from "@/components/StudioMentor";
 import { PhaseOneDiagnostic } from "@/components/PhaseOneDiagnostic";
 import { HookPhase, AudiencePhase, PlatformsPhase, ImprovementsPhase, ConsistencyPhase } from "@/components/RemainingPhases";
 import type { FullAnalysis } from "@/lib/analysis-types";
@@ -180,7 +181,8 @@ function DemoReportView({ report, onReset }: { report: DemoReport; onReset: () =
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-6 py-10">
+    <main className="mx-auto max-w-7xl px-6 py-10 pb-32 xl:pr-[364px]">
+      <StudioMentor phase={phase} audio={audio} trackId={trackId} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="font-mono text-xs uppercase text-text-muted-steel">Demo analysis · {PHASES[idx].label}</div>
