@@ -46,8 +46,12 @@ type WaveformTimelineProps = {
 
 /** Playback texture from decoded audio; marker positions come from supplied section timestamps. */
 export function WaveformTimeline({ waveform, sections, time, timelineEnd, activeIndex, onSelectSection, onHoverSection, onMoveBoundary, onRelabel, emptyMessage = "No arrangement sections were returned for this track." }: WaveformTimelineProps) {
+  const summary = sections.length
+    ? `Arrangement, ${formatTime(timelineEnd)} long, ${sections.length} sections: ` + sections.map((s, i) => `${numbered(s.label, i, sections)} from ${formatTime(s.startSec)} to ${formatTime(s.endSec)}${isHookTag(s.label) ? " (hook)" : ""}`).join("; ") + "."
+    : "No arrangement sections available.";
   return (
     <>
+      <p className="sr-only">{summary}</p>
       <div className="relative h-6 border-b border-surface-border font-mono text-xs tabular-nums text-text-muted-steel">
         {[0, 0.25, 0.5, 0.75, 1].map((part) => (
           <span key={part} className="absolute bottom-1 -translate-x-1/2 first:translate-x-0 last:-translate-x-full" style={{ left: `${part * 100}%` }}>{formatTime(part * timelineEnd)}</span>

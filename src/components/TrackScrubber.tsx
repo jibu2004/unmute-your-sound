@@ -64,6 +64,7 @@ export function TrackScrubber({
   const [duration, setDuration] = useState(fallbackDuration);
   const [head, setHead] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [announce, setAnnounce] = useState("");
   const [muted, setMuted] = useState(false);
   const [loopHook, setLoopHook] = useState(false);
   const [ready, setReady] = useState(false);
@@ -238,12 +239,19 @@ export function TrackScrubber({
     });
   }, [seedLabel]);
 
+  useEffect(() => {
+    if (!ready) return;
+    setAnnounce(playing ? `Playing from ${spokenTime(head)}` : `Paused at ${spokenTime(head)}`);
+  }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const pct = (sec: number) => (duration > 0 ? (sec / duration) * 100 : 0);
   const insideHook = head >= safeStart && head <= safeEnd;
   const disabled = !audioUrl || !ready;
 
   return (
     <div className="w-full">
+      <p className="sr-only">{`Track ${spokenTime(duration)} long. Hook from ${formatTime(safeStart)} to ${formatTime(safeEnd)}.`}</p>
+      <p className="sr-only" role="status" aria-live="polite">{announce}</p>
       {audioUrl && (
         <audio ref={audioRef} src={audioUrl} preload="metadata" playsInline crossOrigin="anonymous" className="hidden" />
       )}
