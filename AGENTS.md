@@ -15,3 +15,5 @@
 - Split browser DSP into median track DNA (4 s/50% windows, loudest 15% excluded) and hook events in src/lib/mir-dsp.ts; pass/fix mix checks are recomputed server-side from math and the AI only words flagged items, so a loud solo can't define genre and the AI can't invent fixes.
 - The MIR 15 s hook_window is the single primary-hook source (server sets result.hook from it; phases fall back to it until a Phase 2 commit), so every phase cites the same timestamp.
 - Phase 5 prescriptions come from verified mix flags: clipping → limiter/gain recipe, bell EQ only for measured masking flags at the flag's centre frequency; AI text is passed through plainText() so payload keys never reach the UI.
+
+- Studio Mentor is an AI agent (server fn mentorChat, Gemini via AI_API_KEY) that only PROPOSES actions; the browser applies them on user click, because the AI must never change track state unconfirmed.

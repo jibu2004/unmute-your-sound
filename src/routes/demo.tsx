@@ -171,6 +171,7 @@ function DemoReportView({ report, onReset }: { report: DemoReport; onReset: () =
   const { result, audio, trackId, title } = report;
 
   const go = (k: PhaseKey) => { setPhase(k); window.scrollTo({ top: 0 }); };
+  useEffect(() => { const h = (e: Event) => go((e as CustomEvent).detail.phase); window.addEventListener("unmute:go-phase", h); return () => window.removeEventListener("unmute:go-phase", h); });
 
   async function lockExport() {
     const { data } = await supabase.auth.getSession();

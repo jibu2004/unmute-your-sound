@@ -120,6 +120,7 @@ function Insights() {
     };
   }, [search.job]);
 
+  useEffect(() => { const h = (e: Event) => go((e as CustomEvent).detail.phase); window.addEventListener("unmute:go-phase", h); return () => window.removeEventListener("unmute:go-phase", h); });
   function go(key: PhaseKey) {
     navigate({ to: "/insights", search: { phase: key, job: search.job } });
   }

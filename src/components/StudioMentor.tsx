@@ -1,9 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { Bot, ChevronLeft, Send, Check, X } from "lucide-react";
 import type { AudioMetrics } from "@/lib/audio-metrics";
+import ReactMarkdown from "react-markdown";
+import { useServerFn } from "@tanstack/react-start";
+import { mentorChat, type MentorAction } from "@/lib/mentor.functions";
+import { producerStore } from "@/lib/producer-store";
 import { DAWS, CHECKLISTS, QUICK, answer, activeFlags, recipe, type MentorDaw, type MentorMode, type MentorPhase } from "@/lib/studio-mentor";
 
-type Msg = { from: "me" | "mentor"; text: string };
+type Msg = { from: "me" | "mentor"; text: string; actions?: MentorAction[]; applied?: number[] };
+const fmtT = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+function factsOf(a: AudioMetrics | null, flags: string[]): string {
+  if (!a) return "No measurements available.";
+  const m = a.mir; const ev = m?.peak_and_hook_events;
+  return JSON.stringify({ durationSeconds: a.durationSeconds, bpm: a.bpm, integratedLufs: a.integratedLufs,
+    track_dna: m?.global_track_dna, hook_window_seconds: ev?.hook_window, true_peak_dbtp: ev?.true_peak_dbtp,
+    hook_surge_delta_db: ev?.hook_surge_delta_db, failed_mix_checks: flags }).slice(0, 5800);
+}
 const load = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } };
 
 export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; audio: AudioMetrics | null; trackId: string }) {
@@ -26,8 +38,33 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
     useEffect(() => { localStorage.setItem(`${key}:msgs`, JSON.stringify(msgs.slice(-40))); end.current?.scrollIntoView({ block: "end" }); }, [msgs, key]);
   useEffect(() => { localStorage.setItem(`${key}:done`, JSON.stringify(done)); }, [done, key]);
 
-  const ask = (text: string) => { if (!text.trim()) return; setMsgs((m) => [...m, { from: "me", text }, { from: "mentor", text: answer(text, { a: audio, daw, mode }) }]); setQ(""); };
   const flags = Array.from(new Set(activeFlags(audio)));
+  const chat = useServerFn(mentorChat);
+  const [busy, setBusy] = useState(false);
+  const ask = async (text: string) => {
+    if (!text.trim() || busy) return;
+    const next: Msg[] = [...msgs, { from: "me", text }];
+    setMsgs(next); setQ(""); setBusy(true);
+    try {
+      const r = await chat({ data: {
+        messages: next.slice(-20).map((m) => ({ role: m.from === "me" ? "user" as const : "assistant" as const, text: m.text.slice(0, 4000) })),
+        context: { phase, daw, mode, durationSeconds: audio?.durationSeconds ?? null, checklist: CHECKLISTS[phase], facts: factsOf(audio, flags) },
+      } });
+      setMsgs((m) => [...m, r.ok ? { from: "mentor", text: r.reply, actions: r.actions } : { from: "mentor", text: answer(text, { a: audio, daw, mode }) + `\n\n_(${r.error})_` }]);
+    } catch {
+      setMsgs((m) => [...m, { from: "mentor", text: answer(text, { a: audio, daw, mode }) }]);
+    } finally { setBusy(false); }
+  };
+  const apply = (mi: number, ai: number, a: MentorAction) => {
+    if (a.type === "set_primary_hook") {
+      const p = { start: a.start, end: a.end, source: "B" as const, mode: "single" as const };
+      producerStore.setItem(`unmute:primary-hook:${trackId}`, JSON.stringify(p));
+      window.dispatchEvent(new CustomEvent("unmute:primary-hook", { detail: { trackId, ...p } }));
+    } else if (a.type === "go_to_phase") window.dispatchEvent(new CustomEvent("unmute:go-phase", { detail: { phase: a.phase } }));
+    else if (a.type === "set_daw") setDaw(a.daw);
+    else setDone((d) => ({ ...d, [`${phase}:${a.item}`]: true }));
+    setMsgs((m) => m.map((x, i) => i === mi ? { ...x, applied: [...(x.applied ?? []), ai] } : x));
+  };
 
   if (!open) return (
     <button type="button" onClick={() => setOpen(true)} aria-label="Open Studio Mentor"
@@ -72,8 +109,18 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
         )}
         <section className="space-y-2">
           {msgs.map((m, i) => (
-            <div key={i} className={`whitespace-pre-line rounded-sm px-3 py-2 ${m.from === "me" ? "ml-6 bg-accent-cyan/10 text-text-lcd" : "mr-6 border border-surface-border bg-surface-base text-text-lcd"}`}>{m.text}</div>
+            <div key={i} className={`rounded-sm px-3 py-2 ${m.from === "me" ? "ml-6 whitespace-pre-line bg-accent-cyan/10 text-text-lcd" : "mr-6 border border-surface-border bg-surface-base text-text-lcd"}`}>
+              {m.from === "me" ? m.text : <div className="space-y-2 [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc [&_strong]:text-accent-cyan"><ReactMarkdown>{m.text}</ReactMarkdown></div>}
+              {m.actions?.length ? <div className="mt-2 space-y-1 border-t border-surface-border pt-2">
+                {m.actions.map((a, ai) => { const did = m.applied?.includes(ai); return (
+                  <div key={ai} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-text-muted-steel">{a.label}{a.type === "set_primary_hook" ? ` (${fmtT(a.start)}–${fmtT(a.end)})` : ""}</span>
+                    <button type="button" disabled={did} onClick={() => apply(i, ai, a)} className={`shrink-0 rounded-sm px-2 py-1 font-medium ${did ? "text-accent-cyan" : "bg-accent-cyan text-surface-base"}`}>{did ? "Applied ✓" : "Apply"}</button>
+                  </div>); })}
+              </div> : null}
+            </div>
           ))}
+          {busy && <div className="mr-6 rounded-sm border border-surface-border bg-surface-base px-3 py-2 text-text-muted-steel">Thinking…</div>}
           <div ref={end} />
         </section>
       </div>
@@ -82,7 +129,7 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
           {QUICK[phase].map((x) => <button key={x} type="button" onClick={() => ask(x)} className="rounded-sm border border-surface-border px-2 py-1 text-[11px] text-text-muted-steel hover:border-accent-cyan/40 hover:text-text-lcd">{x}</button>)}
         </div>
         <form onSubmit={(e) => { e.preventDefault(); ask(q); }} className="flex gap-2">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask about your mix…" aria-label="Ask Studio Mentor" className="flex-1 rounded-sm border border-surface-border bg-surface-base px-2 py-1.5 text-sm text-text-lcd placeholder:text-text-muted-steel" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask or tell me what to do…" aria-label="Ask Studio Mentor" className="flex-1 rounded-sm border border-surface-border bg-surface-base px-2 py-1.5 text-sm text-text-lcd placeholder:text-text-muted-steel" />
           <button type="submit" aria-label="Send" className="rounded-sm bg-accent-cyan px-2 text-surface-base"><Send className="h-4 w-4" /></button>
         </form>
       </div>
