@@ -68,6 +68,7 @@ NEURO-SYMBOLIC RULES (when dna_* / hook_* / flag_* keys are present):
 - Hook & climax rule: use hook_* keys ONLY to explain why hook_window_start/end works as a 15-second social/release clip and whether the lead at that timestamp needs gain staging or EQ carving.
 - Zero-hallucination rule: "mix_fixes" may contain ONLY flags whose flag_* value is 1. Never write a mix fix for a flag with value 0 (it is Release-Ready / Pass). Every card and fix must cite the exact measured metric.
 - Bilingual output: every card and mix fix gives "artist_summary" (plain-English musical takeaway, no jargon) and "engineer_daw_spec" (exact Hz, dB, Q, ratio or threshold for the mix/master engineer, e.g. "Bell cut 350 Hz, Q 1.4, -2.5 dB on the mix bus"). Prescriptive parameters belong only in engineer_daw_spec.
+- Plain-language rule: never print payload keys, variable names, flags or booleans in any text field (no "flag_clipping_risk", "of 1", "dna_*", "hook_*", "global_track_dna", "true/false"). Translate them into studio language, e.g. "the true peak at -0.3 dBTP risks clipping on playback".
 Return strict JSON only.`;
 
 export type TrackContext = {
@@ -175,6 +176,32 @@ const FLAG_INFO: Record<MixCheck["flag"], { label: string; cite: (a: AudioMetric
   lead_masking_at_hook: { label: "Lead masking at hook", cite: a => a.mir ? `+${a.mir.peak_and_hook_events.lead_band_surge_db} dB (1.2–3.5 kHz at hook)` : null, pass: "The 1.2–3.5 kHz lead band rises 4 dB or less at the hook." },
 };
 
+const BAND_HZ: Record<string, [number, number]> = { low_mid_250_500: [250, 500], mid_500_2k: [500, 2000], presence_2k_5k: [2000, 5000] };
+/** Geometric centre of the measured masking band; default is the 1.2–3.5 kHz lead band. */
+function bandCenter(b: string | null): number { const r = (b && BAND_HZ[b]) || [1200, 3500]; return Math.round(Math.sqrt(r[0] * r[1]) / 10) * 10; }
+
+const KEY_WORDS: Record<string, string> = {
+  clipping_risk: "clipping risk", low_mid_mud: "low-mid build-up", over_compressed: "over-compression", sub_phase_issue: "low-end phase", lead_masking_at_hook: "lead masking at the hook",
+};
+/** Replace any leaked payload keys/flags with studio language. */
+export function plainText(t: string): string {
+  return t
+    .replace(/\bflag_([a-z_]+)\s*(?:(?:of|=|:|is)\s*)?(?:1|true)\b/gi, (_, k) => `a measured ${KEY_WORDS[k] ?? k.replace(/_/g, " ")}`)
+    .replace(/\bflag_([a-z_]+)\s*(?:(?:of|=|:|is)\s*)?(?:0|false)\b/gi, (_, k) => `no ${KEY_WORDS[k] ?? k.replace(/_/g, " ")}`)
+    .replace(/\bflag_([a-z_]+)\b/gi, (_, k) => KEY_WORDS[k] ?? k.replace(/_/g, " "))
+    .replace(/\bglobal_track_dna\b/gi, "the track's overall sound")
+    .replace(/\bpeak_and_hook_events\b/gi, "the hook moment")
+    .replace(/\bverified_flags\b/gi, "the mix checks")
+    .replace(/\b(?:dna|hook|spectrum)_([a-z0-9_]+?)(?:_seconds|_db|_pct|_hz)?\b/gi, (_, k) => k.replace(/_/g, " "))
+    .replace(/\b([a-z]+(?:_[a-z0-9]+)+)\b/g, m => m.replace(/_/g, " "));
+}
+function deepPlain<T>(v: T): T {
+  if (typeof v === "string") return plainText(v) as T;
+  if (Array.isArray(v)) return v.map(deepPlain) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "metric" || k === "flag" ? x : deepPlain(x)])) as T;
+  return v;
+}
+
 /** Every check is decided by math; the AI only writes wording for checks already flagged true. */
 export function buildMixChecks(audio: AudioMetrics, fixes: { flag: MixCheck["flag"]; artist_summary: string; engineer_daw_spec: string }[]): MixCheck[] {
   const m = audio.mir;
@@ -183,7 +210,8 @@ export function buildMixChecks(audio: AudioMetrics, fixes: { flag: MixCheck["fla
     if (!m || cited == null) return { flag, label: info.label, status: "unmeasured", cited_value: "--", artist_summary: "Not measured for this file.", engineer_daw_spec: "--" };
     if (!m.verified_flags[flag]) return { flag, label: info.label, status: "pass", cited_value: cited, artist_summary: `Release-Ready / Pass. ${info.pass}`, engineer_daw_spec: "No change needed." };
     const fx = fixes.find(x => x.flag === flag);
-    return { flag, label: info.label, status: "fix", cited_value: cited, artist_summary: fx?.artist_summary ?? "Measured issue — see engineer spec.", engineer_daw_spec: fx?.engineer_daw_spec ?? "Review this area with your engineer." };
+    const center_hz = flag === "low_mid_mud" ? 354 : flag === "lead_masking_at_hook" ? bandCenter(m.peak_and_hook_events.masking_alert_band) : null;
+    return { flag, label: info.label, status: "fix", cited_value: cited, center_hz, artist_summary: fx?.artist_summary ?? "Measured issue — see engineer spec.", engineer_daw_spec: fx?.engineer_daw_spec ?? "Review this area with your engineer." };
   });
 }
 
@@ -228,8 +256,10 @@ export async function interpretTrack(apiKey: string, track: TrackContext, audio:
   const summary = parsed.data.summary.replace(/-?\d+(?:\.\d+)?/g, m => (groundCards([{ metric: "duration_seconds", cited_value: "", observation: m, inference: "x", action: "x" }], telemetry).length ? m : "—"));
 
   const first = audio.sections[0];
-  const liftStart = audio.hookStartSec ?? audio.energyLiftSec ?? first.startSec;
-  const liftEnd = audio.hookEndSec ?? Math.min(audio.durationSeconds, liftStart + 15);
+  // Single source of truth: the measured 15 s MIR hook window drives every phase.
+  const mirHook = audio.mir?.peak_and_hook_events.hook_window;
+  const liftStart = mirHook?.[0] ?? audio.hookStartSec ?? audio.energyLiftSec ?? first.startSec;
+  const liftEnd = mirHook?.[1] ?? audio.hookEndSec ?? Math.min(audio.durationSeconds, liftStart + 15);
   const lead = cards[0];
   const byMetric = (k: string) => cards.find(c => c.metric === k);
   const loud = byMetric("integrated_lufs") ?? byMetric("true_peak_dbtp") ?? lead;
@@ -243,7 +273,7 @@ export async function interpretTrack(apiKey: string, track: TrackContext, audio:
     ? `Artist-declared genre: ${track.genre}. Measured ${audio.bpm != null ? `${Math.round(audio.bpm)} BPM` : "tempo unavailable"}${audio.musicalKey ? `, ${audio.musicalKey}` : ""}.`
     : "Genre isn't inferred from audio — add it under Refine analysis.";
 
-  return { model, report: {
+  return { model, report: deepPlain({
     source: "signal-only",
     cards,
     mixChecks: buildMixChecks(audio, (parsed.data.mix_fixes ?? []).filter(fx => audio.mir?.verified_flags[fx.flag] === true)),
@@ -260,7 +290,7 @@ export async function interpretTrack(apiKey: string, track: TrackContext, audio:
       producerNote: `${line(loud)} ${loud === dyn ? "" : line(dyn)}`.trim(),
     },
     hook: {
-      hookLine: audio.hookStartSec != null ? `Most-repeated harmonic section at ${timeLabel(liftStart)} (${audio.hookRepetitionPct ?? "--"}% repetition match)` : audio.energyLiftSec !== null ? `Energy lift at ${audio.energyLiftSec}s (AI-scored hook candidate)` : "Strongest level segment (AI-scored hook candidate)",
+      hookLine: mirHook ? `Detected 15 s hook window ${timeLabel(liftStart)}–${timeLabel(liftEnd)} (strongest energy + presence surge)` : audio.hookStartSec != null ? `Most-repeated harmonic section at ${timeLabel(liftStart)} (${audio.hookRepetitionPct ?? "--"}% repetition match)` : audio.energyLiftSec !== null ? `Energy lift at ${audio.energyLiftSec}s (AI-scored hook candidate)` : "Strongest level segment (AI-scored hook candidate)",
       startSec: liftStart, endSec: liftEnd, hookScore: r(st.hook.hook_potential), replayPotential: r(st.hook.replay_potential),
       reason: st.hook.rationale + (lift ? ` ${line(lift)}` : ""),
     },
@@ -280,5 +310,5 @@ export async function interpretTrack(apiKey: string, track: TrackContext, audio:
     })),
     consistency: { uploadFrequency: st.release.upload_frequency, retentionTip: st.release.retention_strategy, releaseCadence: st.release.release_cadence, growthInsight: st.release.growth_insight },
     signal: { dynamics: line(dyn), loudness: line(loud), timing: lift ? line(lift) : st.hook.rationale, structure: summary },
-  } };
+  } as FullAnalysis) };
 }

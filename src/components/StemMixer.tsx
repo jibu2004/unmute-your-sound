@@ -96,7 +96,7 @@ export function StemMixer({ audio, playing }: { audio: HTMLAudioElement | null; 
     <section aria-label="Stem mixer" className="mt-6 border-t border-surface-border pt-5">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
         <h4 className="font-mono text-xs uppercase text-text-lcd">Stem mixer · live</h4>
-        <span className="font-mono text-[10px] uppercase text-text-muted-steel">24 dB/oct crossover · muted channels fully silent · frequency split, not neural stems</span>
+        <span className="font-mono text-xs uppercase text-text-muted-steel">24 dB/oct crossover · muted channels fully silent · frequency split, not neural stems</span>
       </div>
       {error && <p role="alert" className="mb-3 text-xs text-accent-amber">{error}</p>}
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-surface-border bg-surface-border md:grid-cols-4">
@@ -106,8 +106,8 @@ export function StemMixer({ audio, playing }: { audio: HTMLAudioElement | null; 
           return (
             <div key={stem.key} className="flex flex-col gap-3 bg-surface-panel p-4">
               <div>
-                <div className={`font-mono text-[11px] uppercase ${live ? "text-text-lcd" : "text-text-muted-steel"}`}>{stem.name}</div>
-                <div className="font-mono text-[9px] uppercase text-text-muted-steel">{stem.detail}</div>
+                <div className={`font-mono text-xs uppercase ${live ? "text-text-lcd" : "text-text-muted-steel"}`}>{stem.name}</div>
+                <div className="font-mono text-xs uppercase text-text-muted-steel">{stem.detail}</div>
               </div>
               <div className="flex h-28 items-stretch gap-3">
                 <div className="relative w-2 overflow-hidden bg-surface-base" role="meter" aria-label={`${stem.name} level`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(meters[i] * 100)}>

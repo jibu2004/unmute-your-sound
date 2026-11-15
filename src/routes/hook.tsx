@@ -88,7 +88,7 @@ function HookPage() {
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4 anim-fade-up">
           <div>
-            <div className="flex items-center gap-2 text-xs uppercase tracking-[0.25em]" style={{ color: "var(--studio-amber)" }}>
+            <div className="flex items-center gap-2 text-xs uppercase tracking-[0.06em]" style={{ color: "var(--studio-amber)" }}>
               <Sparkles className="h-3.5 w-3.5" /> Phase · Hook analysis
             </div>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight md:text-4xl">{trackName}</h1>
@@ -146,7 +146,7 @@ function HookPage() {
         {/* Hook detail */}
         <section className="mt-6 grid gap-4 md:grid-cols-[1.4fr_1fr]">
           <div className="rounded-2xl border border-border/60 glass-card p-6">
-             <div className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground">{analysis.source === "signal-only" ? "Segment to audition" : "Strongest hook"}</div>
+             <div className="text-xs uppercase tracking-[0.06em] text-muted-foreground">{analysis.source === "signal-only" ? "Segment to audition" : "Strongest hook"}</div>
             <blockquote
               className="mt-3 border-l-2 pl-4 text-2xl font-medium leading-snug text-foreground"
               style={{ borderColor: "var(--studio-amber)" }}
@@ -156,7 +156,7 @@ function HookPage() {
             <p className="mt-4 text-sm text-muted-foreground">{hook.reason}</p>
           </div>
           <div className="rounded-2xl border border-border/60 glass-card p-6">
-            <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.25em] text-primary">
+            <div className="flex items-center gap-2 text-xs uppercase tracking-[0.06em] text-primary">
                <Zap className="h-3.5 w-3.5" /> {analysis.source === "signal-only" ? "Signal checks" : "Why it holds attention"}
             </div>
             <ul className="mt-4 space-y-3 text-sm">
@@ -194,7 +194,7 @@ function Stat({
         : undefined;
   return (
     <div className="rounded-xl border border-border/60 bg-card/60 p-4">
-      <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-xs uppercase tracking-[0.06em] text-muted-foreground">{label}</div>
       <div className="mt-1 flex items-baseline gap-1">
         <span className="text-2xl font-semibold tracking-tight" style={color ? { color } : undefined}>
           {value}

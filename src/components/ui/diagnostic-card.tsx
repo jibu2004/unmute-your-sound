@@ -15,7 +15,7 @@ type DiagnosticCardProps = {
 export function DiagnosticCard({ label, status, primary, secondary, primaryLabel, secondaryLabel, className }: DiagnosticCardProps) {
   return (
     <div className={cn("overflow-hidden rounded-md border border-surface-border bg-surface-panel", className)}>
-      <div className="flex items-center justify-between border-b border-surface-border px-5 py-3 font-mono text-[10px] uppercase text-text-muted-steel">
+      <div className="flex items-center justify-between border-b border-surface-border px-5 py-3 font-mono text-xs uppercase text-text-muted-steel">
         <span>{label}</span>
         {status && <StatusPill tone="cyan" appearance="inline">{status}</StatusPill>}
       </div>

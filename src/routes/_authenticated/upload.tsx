@@ -163,7 +163,7 @@ function UploadPage() {
       <AppHeader />
       <main className="mx-auto max-w-4xl px-6 py-10">
         <div className="anim-fade-up">
-          <div className="text-xs uppercase tracking-wider text-muted-foreground">New analysis</div>
+          <div className="text-xs uppercase tracking-[0.06em] text-muted-foreground">New analysis</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Upload your track</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Add your audio and a title. UNMUTE measures the recording on your device, then uses the summary for guidance. MP3, WAV or M4A, up to 20 MB.
@@ -219,7 +219,7 @@ function UploadPage() {
 
         <section className="mt-8">
           <Field label="Track title *" value={title} onChange={setTitle} placeholder="e.g. Tungsten Nights" />
-          <p className="mt-6 text-xs uppercase tracking-wider text-muted-foreground">Optional · sharper strategy</p>
+          <p className="mt-6 text-xs uppercase tracking-[0.06em] text-muted-foreground">Optional · sharper strategy</p>
           <div className="mt-3 grid gap-4 md:grid-cols-3">
             <Field label="Intended genre" value={genre} onChange={setGenre} placeholder="e.g. Melodic techno" />
             <Choice label="Vocal presence" value={vocals} onChange={(v) => setVocals(v as typeof vocals)} options={["Vocal", "Instrumental"]} />
@@ -274,7 +274,7 @@ function Field({
 }) {
   return (
     <div>
-      <label className="mb-1.5 block text-xs uppercase tracking-wider text-muted-foreground">{label}</label>
+      <label className="mb-1.5 block text-xs uppercase tracking-[0.06em] text-muted-foreground">{label}</label>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -288,7 +288,7 @@ function Field({
 function Choice({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: string[] }) {
   return (
     <div>
-      <label className="mb-1.5 block text-xs uppercase tracking-wider text-muted-foreground">{label}</label>
+      <label className="mb-1.5 block text-xs uppercase tracking-[0.06em] text-muted-foreground">{label}</label>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}

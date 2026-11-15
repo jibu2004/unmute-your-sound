@@ -48,7 +48,7 @@ type WaveformTimelineProps = {
 export function WaveformTimeline({ waveform, sections, time, timelineEnd, activeIndex, onSelectSection, onHoverSection, onMoveBoundary, onRelabel, emptyMessage = "No arrangement sections were returned for this track." }: WaveformTimelineProps) {
   return (
     <>
-      <div className="relative h-6 border-b border-surface-border font-mono text-[10px] tabular-nums text-text-muted-steel">
+      <div className="relative h-6 border-b border-surface-border font-mono text-xs tabular-nums text-text-muted-steel">
         {[0, 0.25, 0.5, 0.75, 1].map((part) => (
           <span key={part} className="absolute bottom-1 -translate-x-1/2 first:translate-x-0 last:-translate-x-full" style={{ left: `${part * 100}%` }}>{formatTime(part * timelineEnd)}</span>
         ))}
@@ -70,7 +70,7 @@ export function WaveformTimeline({ waveform, sections, time, timelineEnd, active
         })}
         {sections.map((s, i) => {
           const chorus = isHookTag(s.label);
-          const chipClass = `flex max-w-full items-center gap-1 truncate rounded-sm border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide ${chorus ? "border-accent-amber bg-accent-amber/15 text-accent-amber" : "border-text-muted-steel/50 bg-surface-panel text-text-muted-steel"}`;
+          const chipClass = `flex max-w-full items-center gap-1 truncate rounded-sm border px-1.5 py-0.5 font-mono text-xs uppercase tracking-wide ${chorus ? "border-accent-amber bg-accent-amber/15 text-accent-amber" : "border-text-muted-steel/50 bg-surface-panel text-text-muted-steel"}`;
           const content = <>{s.label}<span className="opacity-70">{formatTime(s.startSec)}</span></>;
           return (
             <div key={`chip-${i}`} className="absolute top-1 z-30 max-w-[calc(var(--w)-0.75rem)]" style={{ left: `calc(${Math.max(0, s.startSec / timelineEnd * 100)}% + 0.375rem)`, ["--w" as string]: `${Math.max(0, Math.min(timelineEnd, s.endSec) - Math.max(0, s.startSec)) / timelineEnd * 100}%` } as CSSProperties}>
@@ -82,7 +82,7 @@ export function WaveformTimeline({ waveform, sections, time, timelineEnd, active
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="border-surface-border bg-surface-panel font-mono text-xs">
-                    <DropdownMenuLabel className="text-[10px] uppercase text-text-muted-steel">Section tag</DropdownMenuLabel>
+                    <DropdownMenuLabel className="text-xs uppercase text-text-muted-steel">Section tag</DropdownMenuLabel>
                     {SECTION_TAGS.map((tag) => (
                       <DropdownMenuItem key={tag} onSelect={() => onRelabel(i, numbered(tag, i, sections))} className={isHookTag(tag) ? "text-accent-amber" : "text-text-lcd"}>
                         {tag}
@@ -119,7 +119,7 @@ export function WaveformTimeline({ waveform, sections, time, timelineEnd, active
         {LANES.map(lane => {
           const max = Math.max(1, ...sections.map(s => s.bands?.[lane.key] ?? 0));
           return <div key={lane.key} className="flex items-center gap-2">
-            <span className="w-28 shrink-0 font-mono text-[9px] uppercase text-text-muted-steel" title={lane.range}>{lane.name}</span>
+            <span className="w-28 shrink-0 font-mono text-xs uppercase text-text-muted-steel" title={lane.range}>{lane.name}</span>
             <div className="relative h-3 flex-1 bg-surface-base">
               {sections.map((s, i) => {
                 const v = s.bands?.[lane.key];
@@ -129,9 +129,9 @@ export function WaveformTimeline({ waveform, sections, time, timelineEnd, active
             </div>
           </div>;
         })}
-        <p className="font-mono text-[9px] uppercase text-text-muted-steel">Band activity = measured share of each section's spectral energy (brighter = more). Frequency bands, not separated stems.</p>
+        <p className="font-mono text-xs uppercase text-text-muted-steel">Band activity = measured share of each section's spectral energy (brighter = more). Frequency bands, not separated stems.</p>
       </div>}
-      <p className="mt-3 font-mono text-[10px] uppercase text-text-muted-steel">Section names are estimates; Chorus is anchored to the repeated hook <span className="mx-2">/</span> Cyan = audio playhead</p>
+      <p className="mt-3 font-mono text-xs uppercase text-text-muted-steel">Section names are estimates; Chorus is anchored to the repeated hook <span className="mx-2">/</span> Cyan = audio playhead</p>
     </>
   );
 }

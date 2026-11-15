@@ -8,8 +8,8 @@ export function StudioConnecting({ label = "Connecting studio workspace…" }: {
       <div className="flex h-12 items-end gap-1.5" aria-hidden>
         {[0, 1, 2, 3, 4].map(i => <span key={i} className="studio-eq-bar w-2 rounded-sm bg-accent-cyan" style={{ animationDelay: `${i * 0.12}s` }} />)}
       </div>
-      <p className="mt-6 font-mono text-sm uppercase tracking-widest text-text-lcd">{label}</p>
-      <p className="mt-2 font-mono text-[11px] uppercase text-text-muted-steel">Verifying your session</p>
+      <p className="mt-6 font-mono text-sm uppercase tracking-[0.06em] text-text-lcd">{label}</p>
+      <p className="mt-2 font-mono text-xs uppercase text-text-muted-steel">Verifying your session</p>
     </main>
   </div>;
 }

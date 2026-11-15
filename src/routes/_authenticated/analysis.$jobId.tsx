@@ -120,7 +120,7 @@ function AnalysisPage() {
       <AppHeader />
       <main className="mx-auto max-w-3xl px-6 py-14">
         <div className="anim-fade-up text-center">
-          <div className="text-xs uppercase tracking-wider text-muted-foreground">Analysis</div>
+          <div className="text-xs uppercase tracking-[0.06em] text-muted-foreground">Analysis</div>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">
              {done ? "Analysis complete" : failed ? "Analysis interrupted" : "Analyzing your track"}
           </h1>
@@ -155,7 +155,7 @@ function AnalysisPage() {
               return (
                 <li key={stage} className="flex items-center gap-3 text-sm">
                   <span
-                    className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] ring-1 ${
+                    className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ring-1 ${
                       complete
                         ? "bg-primary/15 text-primary ring-primary/30"
                         : current

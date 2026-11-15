@@ -153,7 +153,7 @@ function Insights() {
       <AppHeader />
       <main className="mx-auto max-w-7xl px-6 py-10">
         <div>
-          <div className="text-xs uppercase tracking-wider text-muted-foreground">Analysis · {active.label}</div>
+          <div className="text-xs uppercase tracking-[0.06em] text-muted-foreground">Analysis · {active.label}</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight md:text-4xl">
             {input.trackName}, <span className="text-accent-cyan">unmuted</span>
           </h1>
@@ -182,7 +182,7 @@ function Insights() {
                         {isDone ? <CheckCircle2 className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
                       </span>
                       <div className="min-w-0 flex-1">
-                          <div className="hidden text-[11px] uppercase text-muted-foreground/80 lg:block">
+                          <div className="hidden text-xs uppercase text-muted-foreground/80 lg:block">
                           Phase {i + 1}
                         </div>
                         <div className={`hidden truncate sm:block ${isActive ? "font-medium text-text-lcd" : ""}`}>{p.label}</div>

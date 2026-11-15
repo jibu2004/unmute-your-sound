@@ -135,7 +135,7 @@ function Stat({
   return (
     <div>
       <div className={`font-mono text-2xl font-semibold ${color}`}>{value}</div>
-      <div className="mt-1 text-xs uppercase tracking-wider text-muted-foreground">
+      <div className="mt-1 text-xs uppercase tracking-[0.06em] text-muted-foreground">
         {label}
       </div>
     </div>

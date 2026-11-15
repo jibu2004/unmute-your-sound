@@ -12,7 +12,7 @@ type FindingRevealProps = {
 export function FindingReveal({ category, takeaway, explanation, expanded, onExpandedChange }: FindingRevealProps) {
   return (
     <div className="border-l-2 border-accent-amber pl-5">
-      <div className="font-mono text-[10px] uppercase text-accent-amber">{category}</div>
+      <div className="font-mono text-xs uppercase text-accent-amber">{category}</div>
       <p className="mt-2 text-lg font-medium leading-relaxed text-text-lcd">{takeaway}</p>
       <Button type="button" variant="ghost" aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)} className="mt-3 -ml-3 text-xs text-text-muted-steel hover:bg-surface-panel hover:text-text-lcd">
         Why this? <ChevronDown className={`transition-transform ${expanded ? "rotate-180" : ""}`} />

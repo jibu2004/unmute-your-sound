@@ -50,9 +50,12 @@
   --color-accent-alert: var(--studio-alert);
   --color-text-lcd: var(--studio-white);
   --color-text-muted-steel: var(--studio-steel);
+  --color-text-body: var(--studio-body);
+  --color-text-readout: var(--studio-readout);
 
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+  --font-sans: "Satoshi", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Satoshi", ui-sans-serif, sans-serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, "SF Mono", monospace;
 }
 
 :root {
@@ -65,8 +68,10 @@
   --studio-amber: #ff9e0b;
   --studio-alert: #ef4444;
   --studio-cyan: #00e5ff;
-  --studio-white: #f4f4f5;
-  --studio-steel: #b4c2d6;
+  --studio-white: #f4f6fa;
+  --studio-steel: #94a3b8;
+  --studio-body: #cbd5e1;
+  --studio-readout: #e2e8f0;
 
   --background: var(--studio-canvas);
   --foreground: var(--studio-white);
@@ -112,9 +117,13 @@
     min-height: 100vh;
   }
 
-  h1, h2, h3, h4 { letter-spacing: -0.02em; }
+  h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.02em; color: var(--studio-white); }
+  h1, h2 { font-weight: 700; }
+  h3, h4 { font-weight: 600; }
+  p { line-height: 1.55; }
 
-  .font-mono, code, kbd { font-family: var(--font-mono); }
+  .font-mono, code, kbd { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 500; }
+  .uppercase { letter-spacing: 0.06em; }
 }
 
 @layer utilities {

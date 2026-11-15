@@ -261,7 +261,7 @@ export function TrackScrubber({
         </div>
       )}
 
-      <div className="mb-3 flex items-center justify-between text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
+      <div className="mb-3 flex items-center justify-between text-xs uppercase tracking-[0.06em] text-muted-foreground">
         <span className="flex items-center gap-2">
           <span className="inline-block h-2 w-2 rounded-full" style={{ background: "var(--studio-amber)" }} />
           Hook {formatTime(safeStart)} → {formatTime(safeEnd)}
@@ -394,7 +394,7 @@ export function TrackScrubber({
           />
           Loop hook
         </label>
-        {ready && <span className="ml-auto text-[11px] text-muted-foreground">Drag the waveform to scrub</span>}
+        {ready && <span className="ml-auto text-xs text-muted-foreground">Drag the waveform to scrub</span>}
       </div>
 
     </div>

@@ -76,7 +76,7 @@ function DashboardPage() {
       <main className="mx-auto max-w-5xl px-6 py-10">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <div className="text-xs uppercase tracking-wider text-muted-foreground">Library</div>
+            <div className="text-xs uppercase tracking-[0.06em] text-muted-foreground">Library</div>
             <h1 className="mt-1 text-3xl font-semibold tracking-tight">Your tracks</h1>
           </div>
           <div className="flex items-center gap-2">

@@ -18,7 +18,7 @@ const clamp = (value: number) => score(value) ?? 0;
 function PhaseFrame({ number, name, children }: { number: string; name: string; children: React.ReactNode }) {
   return <div className="space-y-7 bg-surface-base text-text-lcd">
     <header className="flex flex-wrap items-end justify-between gap-3 border-b border-surface-border pb-5">
-      <div><p className="font-mono text-[11px] uppercase text-accent-cyan">{number} / {name}</p><h2 className="mt-2 text-2xl font-semibold md:text-3xl">{name}</h2></div>
+      <div><p className="font-mono text-xs uppercase text-accent-cyan">{number} / {name}</p><h2 className="mt-2 text-[28px] font-bold leading-tight">{name}</h2></div>
       <StatusPill tone="cyan">AI INTERPRETATION</StatusPill>
     </header>
     {children}
@@ -26,7 +26,7 @@ function PhaseFrame({ number, name, children }: { number: string; name: string; 
 }
 
 function Readout({ label, value, unit }: { label: string; value: string; unit?: string }) {
-  return <div className="border-b border-surface-border py-3 last:border-0"><p className="font-mono text-[10px] uppercase text-text-muted-steel">{label}</p><p className="mt-1 break-words font-mono text-lg text-text-lcd">{value} {unit && <span className="text-xs text-text-muted-steel">{unit}</span>}</p></div>;
+  return <div className="border-b border-surface-border py-3 last:border-0"><p className="font-mono text-xs uppercase text-text-muted-steel">{label}</p><p className="mt-1 break-words font-mono text-lg text-text-lcd">{value} {unit && <span className="text-xs text-text-muted-steel">{unit}</span>}</p></div>;
 }
 
 function SignalBar({ value, amber = false }: { value: number; amber?: boolean }) {
@@ -232,13 +232,14 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   }, [rms, hook.startSec, hook.endSec, total]);
 
   const [archetype, setArchetype] = useState<Archetype | null>(null);
+  const [picked, setPicked] = useState(false);
   const [mem, setMem] = useState<Partial<Record<Archetype, ArchMem>>>({});
   const bTouched = useRef(false);
   const [active, setActive] = useState<"A" | "B">("A");
   const [primary, setPrimary] = useState<PrimaryHook | null>(null);
 
   useEffect(() => {
-    try { const a = producerStore.getItem(archKey(trackId)) as Archetype | null; if (a && ARCHETYPES.some(x => x.id === a)) setArchetype(a); } catch { /* ignore */ }
+    try { const a = producerStore.getItem(archKey(trackId)) as Archetype | null; if (a && ARCHETYPES.some(x => x.id === a)) { setArchetype(a); setPicked(true); } } catch { /* ignore */ }
     const loaded: Partial<Record<Archetype, ArchMem>> = {};
     for (const { id } of ARCHETYPES) {
       try { const v = JSON.parse(producerStore.getItem(arcKey(trackId, id)) ?? "null"); if (v && typeof v.start === "number") loaded[id] = { a: v }; else if (v && (v.a || v.b)) loaded[id] = v; } catch { /* ignore */ }
@@ -252,12 +253,16 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
   const meta = archOf(kind);
   const det = useMemo(() => detect(kind, rms, total, chorus, secs), [kind, rms, total, chorus, secs]);
   const arcOverride = mem[kind]?.a ?? null;
-  const candA: Win = arcOverride ?? det.a;
-  const candB: Win = mem[kind]?.b ?? (arcOverride ? bInside(candA, total, "start") : det.b);
+  // Default Candidate A = the single detected hook window shared by every phase; B = a later energy lift.
+  const detectedWin: Win = { start: r1(hook.startSec), end: r1(Math.min(total, hook.endSec || hook.startSec + 15)) };
+  const useDetected = !arcOverride && !picked;
+  const candA: Win = arcOverride ?? (useDetected ? detectedWin : det.a);
+  const lateLift: Win = Math.abs(det.a.start - detectedWin.start) > 5 ? det.a : bInside(det.a, total, "end");
+  const candB: Win = mem[kind]?.b ?? (arcOverride ? bInside(candA, total, "start") : useDetected ? lateLift : det.b);
   const saveMem = (k: Archetype, m: ArchMem) => { setMem(prev => ({ ...prev, [k]: m })); try { if (m.a || m.b) producerStore.setItem(arcKey(trackId, k), JSON.stringify(m)); else producerStore.removeItem(arcKey(trackId, k)); } catch { /* ignore */ } };
   const setCandB = (fn: (b: Win) => Win) => saveMem(kind, { ...mem[kind], b: fn(candB) });
 
-  const chooseArchetype = (a: Archetype) => { setArchetype(a); setActive("A"); setSecs(readSections(trackId)); try { producerStore.setItem(archKey(trackId), a); } catch { /* ignore */ } };
+  const chooseArchetype = (a: Archetype) => { setArchetype(a); setPicked(true); setActive("A"); setSecs(readSections(trackId)); try { producerStore.setItem(archKey(trackId), a); } catch { /* ignore */ } };
   const persistArc = (w: Win | null) => saveMem(kind, w ? { a: w, b: mem[kind]?.b } : {});
 
   useEffect(() => {
@@ -314,10 +319,10 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
     window.dispatchEvent(new CustomEvent("unmute:primary-hook", { detail: { trackId, ...p } }));
   };
   const toggle = (k: "A" | "B", label: string) => <button type="button" aria-pressed={active === k} onClick={() => setActive(k)}
-    className={`flex-1 border px-3 py-3 text-left font-mono text-[11px] uppercase transition-colors ${active === k ? "border-accent-cyan bg-accent-cyan/10 text-accent-cyan" : "border-surface-border bg-surface-panel text-text-muted-steel hover:text-text-lcd"}`}>
+    className={`flex-1 border px-3 py-3 text-left font-mono text-xs uppercase transition-colors ${active === k ? "border-accent-cyan bg-accent-cyan/10 text-accent-cyan" : "border-surface-border bg-surface-panel text-text-muted-steel hover:text-text-lcd"}`}>
     <span className="flex items-center gap-2"><Headphones className="h-3.5 w-3.5" />Audition {k} · {label}</span>
-    <span className="mt-1 block text-[10px] text-text-muted-steel">{formatTime(k === "A" ? candA.start : candB.start)}–{formatTime(k === "A" ? candA.end : candB.end)}{primary?.source === k && primary.archetype === kind ? " · primary" : ""}</span></button>;
-  const slider = (label: string, value: number, min: number, max: number, onChange: (v: number) => void) => <label className="mt-3 block font-mono text-[10px] uppercase text-text-muted-steel">{label} · {formatTime(value)}
+    <span className="mt-1 block text-xs text-text-muted-steel">{formatTime(k === "A" ? candA.start : candB.start)}–{formatTime(k === "A" ? candA.end : candB.end)}{primary?.source === k && primary.archetype === kind ? " · primary" : ""}</span></button>;
+  const slider = (label: string, value: number, min: number, max: number, onChange: (v: number) => void) => <label className="mt-3 block font-mono text-xs uppercase text-text-muted-steel">{label} · {formatTime(value)}
     <input type="range" min={min} max={max} step={0.5} value={value} onChange={e => onChange(Number(e.target.value))} className="studio-range mt-2 w-full accent-[var(--studio-amber)]" aria-label={label} /></label>;
   const readoutNote = active === "A"
     ? `Full musical arc: arrives at ${formatTime(start)} (${Math.round(start / Math.max(1, total) * 100)}% through the track) and runs ${Math.round(length)} s — the complete ${kind === "drop" ? "build and release" : "phrase"} for streaming listeners.`
@@ -327,16 +332,16 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
     <DiagnosticCard label="UNMUTE / HOOK A/B AUDITION" status={`AUDITIONING ${active}`} primaryLabel="Track transport" secondaryLabel="Candidate readout"
       primary={<>
         <div className="mb-4">
-          <p className="mb-2 font-mono text-[10px] uppercase text-text-muted-steel">Hook archetype{archetype === null ? " · detecting…" : ""}</p>
+          <p className="mb-2 font-mono text-xs uppercase text-text-muted-steel">Hook archetype{archetype === null ? " · detecting…" : ""}</p>
           <div role="radiogroup" aria-label="Hook archetype" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             {ARCHETYPES.map(a => <button key={a.id} type="button" role="radio" aria-checked={kind === a.id} onClick={() => chooseArchetype(a.id)}
               className={`border px-3 py-2 text-left transition-colors ${kind === a.id ? "border-accent-amber bg-accent-amber/10 text-accent-amber" : "border-surface-border bg-surface-panel text-text-muted-steel hover:text-text-lcd"}`}>
-              <span className="block font-mono text-[11px] uppercase">{a.icon} {a.label}</span><span className="mt-1 block text-[10px] text-text-muted-steel">{a.hint}</span></button>)}
+              <span className="block font-mono text-xs uppercase">{a.icon} {a.label}</span><span className="mt-1 block text-xs text-text-muted-steel">{a.hint}</span></button>)}
           </div>
         </div>
         <div className="mb-4 border border-surface-border bg-surface-panel p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate A · {meta.aLabel} · {arcOverride ? "set by you" : det.found ? det.note : `${det.note} — set it by ear`}</p>
+            <p className="flex items-center gap-2 font-mono text-xs uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate A · {meta.aLabel} · {arcOverride ? "set by you" : useDetected ? `detected hook ${formatTime(detectedWin.start)}–${formatTime(detectedWin.end)}` : det.found ? det.note : `${det.note} — set it by ear`}</p>
             {arcOverride && <Button size="sm" variant="ghost" onClick={() => persistArc(null)}>Reset to detected</Button>}
           </div>
           {slider("Candidate A start", candA.start, 0, Math.max(1, total - 3), v => { setActive("A"); persistArc({ start: v, end: Math.min(total, v + (candA.end - candA.start)) }); })}
@@ -345,7 +350,7 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
         <div className="mb-4 flex flex-col gap-2 sm:flex-row">{toggle("A", meta.aLabel)}{toggle("B", meta.bLabel)}</div>
         <TrackScrubber retargetKey={`${active}-${kind}`} audioUrl={audioUrl} loading={loading} hookStart={start} hookEnd={end} fallbackDuration={total} seedLabel={trackTitle + hook.hookLine} emptyMessage="Audio is unavailable for this recording." />
         <div className="mt-6 border border-surface-border bg-surface-panel p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 font-mono text-[11px] uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate B · {meta.bLabel}</p><Button size="sm" variant="ghost" onClick={() => saveMem(kind, { a: mem[kind]?.a })}>Reset B</Button></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-2 font-mono text-xs uppercase text-accent-amber"><Target className="h-3.5 w-3.5" /> Candidate B · {meta.bLabel}</p><Button size="sm" variant="ghost" onClick={() => saveMem(kind, { a: mem[kind]?.a })}>Reset B</Button></div>
           {slider("Candidate B start", candB.start, 0, Math.max(1, total - 3), setBStart)}
           {slider("Candidate B end", candB.end, 3, total, setBEnd)}
         </div>
@@ -375,8 +380,10 @@ export function HookPhase({ result, trackId, trackTitle, durationSeconds, measur
 }
 
 type AnchorKind = "audience" | "platforms" | "improvements" | "consistency";
-function HookAnchor({ trackId, kind }: { trackId?: string | null; kind: AnchorKind }) {
-  const p = usePrimaryHook(trackId ?? null);
+function HookAnchor({ trackId, kind, result }: { trackId?: string | null; kind: AnchorKind; result: FullAnalysis }) {
+  const saved = usePrimaryHook(trackId ?? null);
+  const detected = !saved && result.hook?.endSec > result.hook?.startSec;
+  const p: PrimaryHook | null = saved ?? (detected ? { start: result.hook.startSec, end: result.hook.endSec, source: "A", archetype: "chorus" } : null);
   const [secs, setSecs] = useState<Sec[]>([]);
   useEffect(() => {
     hydrateProducerEdits(trackId ?? null);
@@ -387,7 +394,7 @@ function HookAnchor({ trackId, kind }: { trackId?: string | null; kind: AnchorKi
     const off = onProducerEdits(trackId ?? null, load);
     return () => { window.removeEventListener("unmute:sections", on); off(); };
   }, [trackId]);
-  if (!p) return <p className="mb-4 border border-surface-border p-3 font-mono text-[10px] uppercase text-text-muted-steel">No primary hook confirmed yet · set one in Phase 2 to anchor this advice</p>;
+  if (!p) return <p className="mb-4 border border-surface-border p-3 font-mono text-xs uppercase text-text-muted-steel">No primary hook confirmed yet · set one in Phase 2 to anchor this advice</p>;
   const arc = p.arc ?? { start: p.start, end: p.end };
   const t = formatTime(arc.start), te = formatTime(arc.end), cut = `${formatTime(arc.start)}–${formatTime(Math.min(arc.end, arc.start + 15))}`;
   const inSec = secs.find(s => arc.start >= s.startSec - 0.5 && arc.start < s.endSec);
@@ -406,10 +413,10 @@ function HookAnchor({ trackId, kind }: { trackId?: string | null; kind: AnchorKi
     consistency: `Release strategy: tease the ${cut} cut before release, lead promo assets with ${moment} at ${t}, and caption around "wait for ${t}" to pull short-form listeners into the full track.`,
   };
   return <div className="mb-4 border border-accent-amber/40 bg-surface-panel p-4">
-    <StatusPill tone="amber">ANCHORED / {archOf(kindA).label.toUpperCase()} · {t}–{te}</StatusPill>
-    {inSec && <p className="mt-2 font-mono text-[10px] uppercase text-text-muted-steel">Lands in your tagged section: {inSec.label}{prevSec ? ` · after ${prevSec.label}` : ""}</p>}
+    <StatusPill tone="amber">{detected ? `ANCHORED TO DETECTED HOOK: ${t}–${te} (EDIT IN PHASE 2)` : `ANCHORED / ${archOf(kindA).label.toUpperCase()} · ${t}–${te}`}</StatusPill>
+    {inSec && <p className="mt-2 font-mono text-xs uppercase text-text-muted-steel">Lands in your tagged section: {inSec.label}{prevSec ? ` · after ${prevSec.label}` : ""}</p>}
     <p className="mt-3 text-sm leading-relaxed text-text-lcd">{text[kind]}{inSec && kind === "audience" && prevSec ? ` Make the ${prevSec.label} set up the ${inSec.label} payoff.` : ""}</p>
-    <p className="mt-2 text-[11px] text-text-muted-steel">Guidance follows the hook you confirmed in Phase 2; it is advice, not measured listener data.</p>
+    <p className="mt-2 text-xs text-text-muted-steel">{detected ? "Guidance follows the hook detected in your audio" : "Guidance follows the hook you confirmed in Phase 2"}; it is advice, not measured listener data.</p>
   </div>;
 }
 
@@ -419,7 +426,7 @@ export function AudiencePhase({ result, trackId }: { result: FullAnalysis; track
   const [expanded, setExpanded] = useState(false);
   const cluster = audience.clusters[selected];
   return <PhaseFrame number="03" name="Audience Analysis">
-    <HookAnchor trackId={trackId} kind="audience" />
+    <HookAnchor trackId={trackId} kind="audience" result={result} />
     <PersonaSimulator result={result} trackId={trackId ?? null} />
     <DiagnosticCard label="UNMUTE / LISTENER MAP" status="PREDICTIVE" primaryLabel="Listener clusters" secondaryLabel="Selected listener profile"
       primary={<><p className="mb-5 font-mono text-xs uppercase text-text-muted-steel">Listener affinities / AI estimates</p><div className="space-y-2">{audience.clusters.map((item, i) => <Button key={`${item.name}-${i}`} type="button" variant="ghost" aria-pressed={selected === i} onClick={() => { setSelected(i); setExpanded(false); }} className={`h-auto w-full flex-col items-stretch gap-3 rounded-sm border p-4 text-left hover:bg-surface-border ${selected === i ? "border-accent-cyan bg-accent-cyan/5" : "border-surface-border"}`}><span className="flex w-full items-center justify-between gap-3 text-text-lcd"><span className="min-w-0 whitespace-normal text-sm">{item.name}</span><span className="shrink-0 font-mono text-xs text-text-muted-steel">{scoreText(item.affinity)}</span></span><SignalBar value={item.affinity} amber={selected === i} /></Button>)}</div>{!audience.clusters.length && <p className="text-sm text-text-muted-steel">No listener clusters in this report.</p>}</>}
@@ -436,7 +443,7 @@ export function PlatformsPhase({ result, trackId }: { result: FullAnalysis; trac
   const [expanded, setExpanded] = useState(false);
   const fit = sorted[selected];
   return <PhaseFrame number="04" name="Platform Fit">
-    <HookAnchor trackId={trackId} kind="platforms" />
+    <HookAnchor trackId={trackId} kind="platforms" result={result} />
     <PlatformClipTool result={result} trackId={trackId ?? null} />
     <DiagnosticCard label="UNMUTE / DISTRIBUTION ROUTER" status="PREDICTIVE" primaryLabel="Platform ranking" secondaryLabel="Platform readout"
       primary={<><p className="mb-5 font-mono text-xs uppercase text-text-muted-steel">Platform fit / AI assessment</p><div className="space-y-2">{sorted.map((item, i) => <Button key={item.platform} type="button" variant="ghost" aria-pressed={selected === i} onClick={() => { setSelected(i); setExpanded(false); }} className={`h-auto w-full flex-col items-stretch gap-3 rounded-sm border p-4 text-left hover:bg-surface-border ${selected === i ? "border-accent-cyan bg-accent-cyan/5" : "border-surface-border"}`}><span className="flex w-full justify-between gap-3 text-sm text-text-lcd"><span className="min-w-0 whitespace-normal break-words">{item.platform}</span><span className="shrink-0 font-mono text-text-muted-steel">{scoreText(item.score)}</span></span><SignalBar value={item.score} amber={selected === i} /></Button>)}</div>{!sorted.length && <p className="text-sm text-text-muted-steel">No platform fits in this report.</p>}</>}
@@ -452,7 +459,7 @@ export function ImprovementsPhase({ result, trackId }: { result: FullAnalysis; t
   const [reviewed, setReviewed] = useState<number[]>([]);
   const item = result.improvements[selected];
   return <PhaseFrame number="05" name="Track Improvements">
-    <HookAnchor trackId={trackId} kind="improvements" />
+    <HookAnchor trackId={trackId} kind="improvements" result={result} />
     <ProductionQuests result={result} trackId={trackId ?? null} />
     <DiagnosticCard label="UNMUTE / PRODUCTION QUEUE" status="REVIEW" primaryLabel="Production suggestions" secondaryLabel="Selected action"
       primary={<><p className="mb-5 font-mono text-xs uppercase text-text-muted-steel">Suggestions / select to inspect</p><div className="space-y-2">{result.improvements.map((imp, i) => <Button key={`${imp.area}-${i}`} type="button" variant="ghost" aria-pressed={selected === i} onClick={() => { setSelected(i); setExpanded(false); }} className={`h-auto w-full justify-between gap-3 whitespace-normal rounded-sm border p-4 text-left hover:bg-surface-border ${selected === i ? "border-accent-cyan bg-accent-cyan/5" : "border-surface-border"}`}><span className="flex items-center gap-3 text-sm text-text-lcd">{reviewed.includes(i) ? <Check className="h-4 w-4 shrink-0 text-accent-cyan" /> : <Circle className="h-4 w-4 shrink-0 text-text-muted-steel" />}{imp.area}</span><StatusPill tone={imp.priority === "high" ? "amber" : "neutral"}>{imp.priority.toUpperCase()}</StatusPill></Button>)}</div>{!result.improvements.length && <p className="text-sm text-text-muted-steel">No improvements suggested in this report.</p>}</>}
@@ -464,17 +471,37 @@ export function ImprovementsPhase({ result, trackId }: { result: FullAnalysis; t
 
 const strategyKeys = ["releaseCadence", "uploadFrequency", "retentionTip", "growthInsight"] as const;
 const strategyLabels = ["Release cadence", "Upload frequency", "Audience retention", "Growth insight"];
+const CHANNEL_WHY = [
+  "Why: editorial playlists need about 3 weeks of lead time, so the cadence is built backwards from your release date.",
+  "Why: short-form algorithms reward several posts of the same hook moment, so frequency matters more than variety.",
+  "Why: most skips happen in the first 30 seconds, so retention depends on how quickly the hook arrives.",
+  "Why: growth compounds when each post points back to the same hook and the full track.",
+];
+/** Measured evidence + tactical action for the selected channel (no repeated headline). */
+function channelEvidence(i: number, audio: import("@/lib/audio-metrics").AudioMetrics | null, result: FullAnalysis) {
+  const sub = audio?.spectrum?.subPct, lufs = audio?.integratedLufs, bpm = audio?.bpm;
+  const ev = [sub != null ? `Sub-bass ${sub}%` : null, lufs != null ? `${lufs} LUFS` : null, bpm != null ? `${Math.round(bpm)} BPM` : null].filter(Boolean).join(" · ") || "Measurements unavailable";
+  const h = `${formatTime(result.hook.startSec)}–${formatTime(result.hook.endSec)}`;
+  const loudForStreaming = lufs != null && lufs > -12;
+  const act = [
+    `Lock the release date 4 weeks out and pitch the ${h} hook to editorial${loudForStreaming ? "; streaming will turn this loud master down, so pitch on feel, not loudness" : ""}.`,
+    `Post the ${h} cut 3× per week${bpm != null && bpm >= 120 ? " — the tempo suits fast-cut dance and workout edits" : " — pair it with slower, story-led visuals"}.`,
+    `Get listeners to ${formatTime(result.hook.startSec)} fast${result.hook.startSec > 30 ? ": tease the hook in the intro or make a radio edit" : ": the hook already lands inside the skip window"}.`,
+    `${sub != null && sub >= 20 ? "Heavy sub-bass favours headphone, car and club listeners" : "A lighter low end travels well on phone speakers"}; aim posts and playlists at that setting.`,
+  ][i];
+  return `${ev} — ${act}`;
+}
 export function ConsistencyPhase({ result, trackId, trackTitle = "Track", audio = null, onLockedExport }: { result: FullAnalysis; trackId?: string | null; trackTitle?: string; audio?: import("@/lib/audio-metrics").AudioMetrics | null; onLockedExport?: () => Promise<boolean> }) {
   const [selected, setSelected] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const current = result.consistency[strategyKeys[selected]];
   return <PhaseFrame number="06" name="Release Strategy">
-    <HookAnchor trackId={trackId} kind="consistency" />
+    <HookAnchor trackId={trackId} kind="consistency" result={result} />
     <ReleaseRunway result={result} trackId={trackId ?? null} trackTitle={trackTitle} audio={audio} onLockedExport={onLockedExport} />
     <DiagnosticCard label="UNMUTE / RELEASE SEQUENCE" status="PLANNING" primaryLabel="Strategy steps" secondaryLabel="Selected strategy"
       primary={<><p className="mb-5 font-mono text-xs uppercase text-text-muted-steel">Choose a planning channel</p><div className="grid gap-2 sm:grid-cols-2">{strategyKeys.map((key, i) => <Button key={key} type="button" variant="ghost" aria-pressed={selected === i} onClick={() => { setSelected(i); setExpanded(false); }} className={`h-24 w-full justify-start gap-3 rounded-sm border p-4 text-left hover:bg-surface-border ${selected === i ? "border-accent-cyan bg-accent-cyan/5 text-text-lcd" : "border-surface-border text-text-muted-steel"}`}>{i === 0 ? <Play className="h-4 w-4 shrink-0" /> : i === 1 ? <Circle className="h-4 w-4 shrink-0" /> : i === 2 ? <Headphones className="h-4 w-4 shrink-0" /> : <Target className="h-4 w-4 shrink-0" />}<span className="whitespace-normal text-sm">{strategyLabels[i]}</span></Button>)}</div></>}
       secondary={<><StatusPill>AI SUGGESTION / NOT FORECAST</StatusPill><Readout label="Selected channel" value={strategyLabels[selected]} /><p className="mt-5 text-base leading-relaxed text-text-lcd">{current}</p><p className="mt-6 border-t border-surface-border pt-4 text-xs text-text-muted-steel">A release plan to test and adapt, not a predicted outcome.</p></>}
     />
-     <FindingReveal category={`STRATEGY / ${strategyLabels[selected].toUpperCase()}`} takeaway={current} explanation={result.source === "signal-only" ? "Signal measurements cannot establish release strategy or audience response." : "This recommendation is generated from the track's analysis and available artist context. It is not based on measured campaign results; adapt it to your own resources and audience feedback."} expanded={expanded} onExpandedChange={setExpanded} />
+     <FindingReveal category={`STRATEGY / ${strategyLabels[selected].toUpperCase()}`} takeaway={channelEvidence(selected, audio, result)} explanation={`${current} ${CHANNEL_WHY[selected]} This is a plan to test, not a measured campaign result.`} expanded={expanded} onExpandedChange={setExpanded} />
   </PhaseFrame>;
 }

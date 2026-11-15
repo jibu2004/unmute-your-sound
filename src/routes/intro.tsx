@@ -166,7 +166,7 @@ function IntroExperience() {
         <button
           onClick={() => void leave()}
           disabled={finishing}
-          className="text-xs uppercase tracking-wider text-muted-foreground hover:text-foreground"
+          className="text-xs uppercase tracking-[0.06em] text-muted-foreground hover:text-foreground"
         >
           Skip intro
         </button>
@@ -189,7 +189,7 @@ function IntroExperience() {
                 <s.Visual active={i === index} />
               </div>
             ))}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between px-5 py-4 text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between px-5 py-4 text-xs uppercase tracking-[0.06em] text-muted-foreground">
               <span>{scene.micro}</span>
               <span className="font-mono">
                 {String(index + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}
@@ -201,7 +201,7 @@ function IntroExperience() {
         {/* Narrative */}
         <section className="order-1 flex flex-col justify-center lg:order-2">
           <div key={scene.id} className="anim-fade-up">
-            <div className="text-xs uppercase tracking-[0.25em] text-primary">{scene.eyebrow}</div>
+            <div className="text-xs uppercase tracking-[0.06em] text-primary">{scene.eyebrow}</div>
             <h1 className="mt-3 text-4xl font-semibold tracking-tight md:text-5xl">{scene.title}</h1>
             <p className="mt-5 max-w-lg text-base leading-relaxed text-muted-foreground">
               {scene.copy}
@@ -314,7 +314,7 @@ function SceneEnter({ active }: { active: boolean }) {
           );
         })}
       </div>
-      <div className="absolute bottom-16 flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[11px] uppercase tracking-wider text-primary">
+      <div className="absolute bottom-16 flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs uppercase tracking-[0.06em] text-primary">
         <Sparkles className="h-3.5 w-3.5" /> Drop zone
       </div>
       <style>{`
@@ -394,7 +394,7 @@ function SceneAwaken({ active }: { active: boolean }) {
           }}
         />
       ))}
-      <div className="absolute left-5 top-5 flex items-center gap-2 rounded-full border border-insight/30 bg-insight/10 px-3 py-1 text-[11px] uppercase tracking-wider text-insight-foreground">
+      <div className="absolute left-5 top-5 flex items-center gap-2 rounded-full border border-insight/30 bg-insight/10 px-3 py-1 text-xs uppercase tracking-[0.06em] text-insight-foreground">
         <Radio className="h-3.5 w-3.5" /> Listening
       </div>
       <style>{`
@@ -433,7 +433,7 @@ function SceneHook({ active }: { active: boolean }) {
 
   return (
     <div className="relative flex h-full w-full flex-col justify-center px-8">
-      <div className="text-[11px] uppercase tracking-[0.25em] text-highlight">Hook detected</div>
+      <div className="text-xs uppercase tracking-[0.06em] text-highlight">Hook detected</div>
       <div className="relative mt-4 flex h-44 items-end gap-[3px]">
         {Array.from({ length: bars }).map((_, i) => {
           const t = i / bars;
@@ -534,7 +534,7 @@ function SceneAudience({ active }: { active: boolean }) {
             })}
             <Users className="h-5 w-5 text-primary" />
           </div>
-          <div className="mt-3 text-center text-[11px] uppercase tracking-wider text-muted-foreground">
+          <div className="mt-3 text-center text-xs uppercase tracking-[0.06em] text-muted-foreground">
             {c.label}
           </div>
         </div>
@@ -576,7 +576,7 @@ function ScenePlatform({ active }: { active: boolean }) {
               <div className="text-sm font-semibold">{p.name}</div>
               <div className="font-mono text-xs text-muted-foreground">{p.score}/100</div>
             </div>
-            <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{p.tag}</div>
+            <div className="text-xs uppercase tracking-[0.06em] text-muted-foreground">{p.tag}</div>
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/60">
               <span
                 className="block h-full rounded-full bg-gradient-to-r from-primary via-insight to-highlight"
@@ -619,7 +619,7 @@ function SceneGrowth({ active }: { active: boolean }) {
 
   return (
     <div className="relative h-full w-full px-8 py-10">
-      <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.25em] text-primary">
+      <div className="flex items-center gap-2 text-xs uppercase tracking-[0.06em] text-primary">
         <TrendingUp className="h-3.5 w-3.5" /> Release rhythm
       </div>
       <div className="relative mt-4 h-56 w-full">
@@ -673,7 +673,7 @@ function SceneGrowth({ active }: { active: boolean }) {
         {points.map((p, i) => (
           <div
             key={i}
-            className="absolute -translate-x-1/2 text-[10px] uppercase tracking-wider text-muted-foreground"
+            className="absolute -translate-x-1/2 text-xs uppercase tracking-[0.06em] text-muted-foreground"
             style={{
               left: `${p.x}%`,
               top: `${p.y}%`,
@@ -686,14 +686,14 @@ function SceneGrowth({ active }: { active: boolean }) {
           </div>
         ))}
       </div>
-      <div className="mt-4 grid grid-cols-3 gap-3 text-[11px]">
+      <div className="mt-4 grid grid-cols-3 gap-3 text-xs">
         {[
           { k: "Cadence", v: "Every 3 weeks" },
           { k: "Focus", v: "Hook-led edits" },
           { k: "Channel", v: "Reels → Spotify" },
         ].map((s) => (
           <div key={s.k} className="rounded-lg border border-border/60 bg-card/60 p-3">
-            <div className="uppercase tracking-wider text-muted-foreground">{s.k}</div>
+            <div className="uppercase tracking-[0.06em] text-muted-foreground">{s.k}</div>
             <div className="mt-1 text-sm text-foreground">{s.v}</div>
           </div>
         ))}
@@ -733,7 +733,7 @@ function SceneResolve({ active }: { active: boolean }) {
           );
         })}
       </div>
-      <div className="mt-10 flex items-center gap-2 text-[11px] uppercase tracking-[0.3em] text-primary">
+      <div className="mt-10 flex items-center gap-2 text-xs uppercase tracking-[0.06em] text-primary">
         <CheckCircle2 className="h-3.5 w-3.5" /> System ready
       </div>
       <div className="mt-3 max-w-md text-center text-base text-foreground/80">

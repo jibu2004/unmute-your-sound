@@ -65,7 +65,7 @@ function DemoPage() {
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-6">
           <Logo />
           <div className="flex items-center gap-3">
-            <span className="hidden font-mono text-[11px] uppercase text-text-muted-steel sm:inline">Demo mode · nothing is saved</span>
+            <span className="hidden font-mono text-xs uppercase text-text-muted-steel sm:inline">Demo mode · nothing is saved</span>
             <Button asChild size="sm" variant="outline" className="border-surface-border text-text-lcd">
               <Link to="/auth">Sign in</Link>
             </Button>
@@ -119,7 +119,7 @@ function DemoUpload({ onDone }: { onDone: (r: DemoReport) => void }) {
 
   return (
     <main className="mx-auto max-w-3xl px-6 py-12">
-      <div className="font-mono text-[11px] uppercase text-accent-cyan">Free demo · no account needed</div>
+      <div className="font-mono text-xs uppercase text-accent-cyan">Free demo · no account needed</div>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight text-text-lcd md:text-4xl">Drop a track. Explore all six phases.</h1>
       <p className="mt-3 text-sm text-text-muted-steel">Your audio is measured in your browser and is not stored. Sign in only when you want to download the final production brief.</p>
 
@@ -183,7 +183,7 @@ function DemoReportView({ report, onReset }: { report: DemoReport; onReset: () =
     <main className="mx-auto max-w-7xl px-6 py-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="font-mono text-[11px] uppercase text-text-muted-steel">Demo analysis · {PHASES[idx].label}</div>
+          <div className="font-mono text-xs uppercase text-text-muted-steel">Demo analysis · {PHASES[idx].label}</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight text-text-lcd md:text-4xl">{title}, <span className="text-accent-cyan">unmuted</span></h1>
         </div>
         <Button type="button" variant="outline" onClick={onReset} className="border-surface-border text-text-lcd">Try another track</Button>

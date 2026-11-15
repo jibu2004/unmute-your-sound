@@ -85,6 +85,8 @@ export type InsightCard = {
 };
 
 export type MixCheck = {
+  /** Measured centre frequency for spectral flags (Hz). */
+  center_hz?: number | null;
   flag: "clipping_risk" | "low_mid_mud" | "over_compressed" | "sub_phase_issue" | "lead_masking_at_hook";
   label: string;
   status: "fix" | "pass" | "unmeasured";

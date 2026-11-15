@@ -10,7 +10,7 @@ export function StatusPill({ tone = "neutral", appearance = "outlined", classNam
   return (
     <span
       className={cn(
-        "font-mono text-[10px]",
+        "font-mono text-xs",
         appearance === "outlined" && "rounded-sm border border-surface-border px-2 py-1",
         tone === "neutral" && "text-text-muted-steel",
         tone === "cyan" && "text-accent-cyan",

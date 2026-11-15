@@ -20,6 +20,21 @@ type Props = {
   durationSeconds: number | null;
 };
 
+/** Below 50% confidence, show the root as modal instead of hard-labelling major/minor. */
+export function keyLabel(key: string | null, conf: number | null): string {
+  if (!key) return "--";
+  if (conf != null && conf < 50) return `${key.split(" ")[0]} Modal · ${conf}% (Modal / Low Conf.)`;
+  return `${key}${conf != null ? ` · ${conf}%` : ""}`;
+}
+/** One scannable sentence (≤18 words) with numbers in bold. */
+function Bullet({ text }: { text: string }) {
+  const first = (text.match(/^.*?[.!?](\s|$)/)?.[0] ?? text).trim();
+  const words = first.split(/\s+/);
+  const short = words.length > 18 ? `${words.slice(0, 18).join(" ").replace(/[,;:]$/, "")}…` : first;
+  const parts = short.split(/(-?\d+(?:\.\d+)?(?::\d{2})?\s?(?:dBTP|dB|LUFS|LU|BPM|Hz|kHz|%|s)?)/g);
+  return <>{parts.map((x, i) => i % 2 ? <strong key={i} className="font-mono font-semibold tabular-nums text-text-lcd">{x}</strong> : x)}</>;
+}
+
 export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: Props) {
   const player = useRef<HTMLAudioElement>(null);
   const [url, setUrl] = useState<string | null>(null);
@@ -180,7 +195,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
 
   const inferred = [
     { label: "BPM", value: audio?.bpm != null && Number.isFinite(audio.bpm) ? String(Math.round(audio.bpm)) : "--" },
-    { label: "Key", value: audio?.musicalKey ? `${audio.musicalKey}${audio.keyConfidence != null ? ` · ${audio.keyConfidence}%` : ""}` : "--" },
+    { label: "Key", value: keyLabel(audio?.musicalKey ?? null, audio?.keyConfidence ?? null) },
     { label: "Energy", value: energy != null ? `${energy} / 100` : "--", meter: energy },
     { label: "Mood", value: audio?.mood || (result.source === "signal-only" ? "--" : result.phase1.moodSignature?.join(" · ") || "--") },
   ];
@@ -189,8 +204,8 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
     <div className="space-y-8 bg-surface-base text-text-lcd">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-surface-border pb-5">
         <div>
-          <p className="font-mono text-[11px] uppercase text-accent-cyan">01 / Sonic diagnostic</p>
-          <h2 className="mt-2 text-2xl font-semibold md:text-3xl">Inside the recording</h2>
+          <p className="font-mono text-xs uppercase text-accent-cyan">01 / Sonic diagnostic</p>
+          <h2 className="mt-2 text-[28px] font-bold leading-tight">Inside the recording</h2>
         </div>
         <span className="font-mono text-xs text-text-muted-steel">SIGNAL / ANALYSIS</span>
       </header>
@@ -205,14 +220,14 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
             <div className="grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-surface-border bg-surface-border">
               {inferred.map((item) => (
                 <div key={item.label} className="min-h-24 bg-surface-panel p-4">
-                  <div className="font-mono text-[10px] uppercase text-text-muted-steel">{item.label}</div>
+                  <div className="font-mono text-xs uppercase text-text-muted-steel">{item.label}</div>
                   <div className="mt-3 break-words font-mono text-lg leading-snug text-text-lcd md:text-xl">{item.value}</div>
-                   {item.label === "Energy" && <><div role="meter" aria-label="AI-inferred energy" aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.meter ?? undefined} aria-valuetext={item.meter == null ? "Unscored" : `${item.meter} out of 100`} className="mt-3 h-1 overflow-hidden bg-surface-border"><div className="h-full bg-accent-cyan" style={{ width: `${item.meter ?? 0}%` }} /></div>{item.meter == null ? <span className="mt-1 block font-mono text-[10px] text-text-muted-steel">Re-run analysis to measure</span> : <span className="mt-1 block font-mono text-[10px] text-text-muted-steel">From integrated loudness</span>}</>}
+                   {item.label === "Energy" && <><div role="meter" aria-label="AI-inferred energy" aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.meter ?? undefined} aria-valuetext={item.meter == null ? "Unscored" : `${item.meter} out of 100`} className="mt-3 h-1 overflow-hidden bg-surface-border"><div className="h-full bg-accent-cyan" style={{ width: `${item.meter ?? 0}%` }} /></div>{item.meter == null ? <span className="mt-1 block font-mono text-xs text-text-muted-steel">Re-run analysis to measure</span> : <span className="mt-1 block font-mono text-xs text-text-muted-steel">From integrated loudness</span>}</>}
                 </div>
               ))}
             </div>
             <div className="mt-5 border-t border-surface-border pt-4">
-              <div className="font-mono text-[10px] uppercase text-text-muted-steel">Genre DNA · AI reading</div>
+              <div className="font-mono text-xs uppercase text-text-muted-steel">Genre DNA · AI reading</div>
               <p className="mt-2 text-sm leading-relaxed text-text-lcd">{result.phase1.genreReading.verdict || "--"}</p>
             </div>
           </>
@@ -232,7 +247,7 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
               ))}
             </div>
             {audio?.spectrum && <div className="mt-5">
-              <div className="font-mono text-[10px] uppercase text-text-muted-steel">Spectral balance · measured</div>
+              <div className="font-mono text-xs uppercase text-text-muted-steel">Spectral balance · measured</div>
               <div className="mt-3 space-y-2">
                 {([["Sub 20–60 Hz", audio.spectrum.subPct], ["Bass 60–250 Hz", audio.spectrum.bassPct], ["Mid 250 Hz–4 kHz", audio.spectrum.midPct], ["High 4–20 kHz", audio.spectrum.highPct]] as const).map(([label, v]) => (
                   <div key={label} className="grid grid-cols-[110px_1fr_48px] items-center gap-3 text-xs">
@@ -254,28 +269,22 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
         </div>
         {audio?.mir && <div className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-surface-border bg-surface-border sm:grid-cols-4">
           {([["Median crest", `${audio.mir.global_track_dna.median_crest_factor_db} dB`], ["Low-end hits / s", String(audio.mir.global_track_dna.percussive_onset_rate)], ["Vocal-mid ratio", String(audio.mir.global_track_dna.vocal_midrange_ratio)], ["Sub correlation", audio.mir.global_track_dna.sub_stereo_correlation != null ? String(audio.mir.global_track_dna.sub_stereo_correlation) : "--"], ["Brightness", `${audio.mir.global_track_dna.tonal_brightness_centroid_hz} Hz`], ["Hook window", `${formatTime(audio.mir.peak_and_hook_events.hook_window[0])}–${formatTime(audio.mir.peak_and_hook_events.hook_window[1])}`], ["Hook surge", `${audio.mir.peak_and_hook_events.hook_surge_delta_db} dB`], ["Masking band", audio.mir.peak_and_hook_events.masking_alert_band?.replace(/_/g, " ") ?? "None"]] as const).map(([label, value]) => (
-            <div key={label} className="bg-surface-panel p-3"><div className="font-mono text-[10px] uppercase text-text-muted-steel">{label}</div><div className="mt-1 font-mono text-sm tabular-nums text-text-lcd">{value}</div></div>
+            <div key={label} className="bg-surface-panel p-3"><div className="font-mono text-xs uppercase text-text-muted-steel">{label}</div><div className="mt-1 font-mono text-sm tabular-nums text-text-lcd">{value}</div></div>
           ))}
         </div>}
-        {result.mixChecks?.length ? <ul className="divide-y divide-surface-border border-y border-surface-border">
-          {result.mixChecks.map((c) => (
-            <li key={c.flag} className="grid gap-2 py-4 md:grid-cols-[200px_1fr_1fr] md:gap-4">
-              <div><StatusPill tone={c.status === "fix" ? "amber" : undefined}>{c.status === "fix" ? "MIX FIX" : c.status === "pass" ? "RELEASE-READY / PASS" : "UNMEASURED"}</StatusPill><p className="mt-2 text-sm text-text-lcd">{c.label}</p><p className="font-mono text-xs text-text-muted-steel">{c.cited_value}</p></div>
-              <div><p className="font-mono text-[10px] uppercase text-text-muted-steel">For the artist</p><p className="mt-1 text-sm text-text-lcd">{c.artist_summary}</p></div>
-              <div><p className="font-mono text-[10px] uppercase text-text-muted-steel">For the engineer</p><p className="mt-1 font-mono text-xs text-text-lcd">{c.engineer_daw_spec}</p></div>
-            </li>
-          ))}
-        </ul> : <p className="text-xs text-text-muted-steel">Re-run the analysis to get pass/fix checks for this track.</p>}
+        {result.mixChecks?.length ? <MixCheckList checks={result.mixChecks} /> : <p className="text-sm text-text-muted-steel">Re-run the analysis to get pass/fix checks for this track.</p>}
       </section>}
 
-       {result.signal && <section aria-label="Signal interpretation" className="grid gap-4 border-y border-surface-border py-5 sm:grid-cols-2">
-         {Object.entries(result.signal).map(([label, value]) => <div key={label}><h3 className="font-mono text-xs uppercase text-accent-cyan">{label === "structure" ? "Level structure" : label}</h3><p className="mt-2 text-sm text-text-lcd">{value}</p></div>)}
+       {result.signal && <section aria-label="Signal interpretation" className="border-y border-surface-border py-5">
+         <ul className="grid gap-3 md:grid-cols-3">
+           {([["Timing", result.signal.timing], ["Dynamics", result.signal.dynamics], ["Level structure", result.signal.structure]] as const).filter(([, v]) => v).map(([label, value]) => <li key={label} className="flex gap-3"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-cyan" /><div><h3 className="font-mono text-xs uppercase text-accent-cyan">{label}</h3><p className="mt-1 text-[15px] leading-[1.55] text-text-body"><Bullet text={value} /></p></div></li>)}
+         </ul>
        </section>}
 
       <section aria-label="Sonic arrangement timeline">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <div><h3 className="text-lg font-semibold">Sonic timeline</h3><p className="mt-1 text-xs text-text-muted-steel">{measured ? "Segments mark estimated level changes, not confirmed musical sections or transients." : "Arrangement positions are AI-inferred; markers indicate section transitions, not measured transients."}</p></div>
-          <span className="font-mono text-xs tabular-nums text-text-muted-steel">{formatTime(time)} / {formatTime(duration || timelineEnd)}</span>
+          <div className="flex flex-wrap items-center gap-3">{result.hook?.endSec > result.hook?.startSec && <button type="button" onClick={() => { seek(result.hook.startSec); void play(); }} className="rounded-sm border border-accent-amber/50 px-2 py-1 font-mono text-xs uppercase text-accent-amber hover:bg-accent-amber/10">Primary hook · {formatTime(result.hook.startSec)}–{formatTime(result.hook.endSec)}</button>}<span className="font-mono text-xs tabular-nums text-text-muted-steel">{formatTime(time)} / {formatTime(duration || timelineEnd)}</span></div>
         </div>
         <div className="rounded-md border border-surface-border bg-surface-panel p-4 md:p-6">
           {url && <audio ref={attachPlayer} src={url} crossOrigin="anonymous" preload="metadata" playsInline onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onError={() => setAudioError("Audio couldn't be loaded. Try reloading this report.")} />}
@@ -305,4 +314,25 @@ export function PhaseOneDiagnostic({ audio, result, trackId, durationSeconds }: 
       {result.telemetry && <div className="border-t border-surface-border pt-5"><StatusPill tone="amber">PIT WALL / {measured ? "LEVEL SEGMENT" : "ARRANGEMENT"} {result.telemetry.critical_flag.timestamp}</StatusPill><p className="mt-3 text-base text-text-lcd">{result.telemetry.critical_flag.headline}</p><p className="mt-2 text-sm text-text-muted-steel">{result.telemetry.critical_flag.tactical_action}</p><p className="mt-2 text-xs text-text-muted-steel">{measured ? "AI-selected level boundary; not a confirmed musical section or clipping event." : "AI-selected section transition; not a measured volume drop."}</p></div>}
     </div>
   );
+}
+function MixCheckList({ checks }: { checks: import("@/lib/analysis-types").MixCheck[] }) {
+  const [all, setAll] = useState(false);
+  const fixes = checks.filter(c => c.status === "fix");
+  const rest = checks.filter(c => c.status !== "fix");
+  const row = (c: import("@/lib/analysis-types").MixCheck) => (
+    <li key={c.flag} className="grid gap-2 py-4 md:grid-cols-[200px_1fr_1fr] md:gap-4">
+      <div><StatusPill tone={c.status === "fix" ? "amber" : undefined}>{c.status === "fix" ? "MIX FIX" : c.status === "pass" ? "RELEASE-READY / PASS" : "UNMEASURED"}</StatusPill><p className="mt-2 text-sm text-text-lcd">{c.label}</p><p className="font-mono text-xs tabular-nums text-text-muted-steel">{c.cited_value}</p></div>
+      <div><p className="font-mono text-xs uppercase text-text-muted-steel">For the artist</p><p className="mt-1 text-sm leading-[1.55] text-text-body">{c.artist_summary}</p></div>
+      <div><p className="font-mono text-xs uppercase text-text-muted-steel">For the engineer</p><p className="mt-1 font-mono text-sm text-text-body">{c.engineer_daw_spec}</p></div>
+    </li>
+  );
+  return <>
+    {fixes.length > 0 ? <ul className="divide-y divide-surface-border border-y border-surface-border">{fixes.map(row)}</ul> : <p className="text-sm text-text-body">No mix fixes needed — every measured check passed.</p>}
+    {rest.length > 0 && <div className="mt-4 flex flex-wrap items-center gap-2" aria-label="Passed checks">
+      <span className="font-mono text-xs uppercase text-text-muted-steel">Passed</span>
+      {rest.map(c => <span key={c.flag} className={`rounded-sm border px-2 py-1 font-mono text-xs tabular-nums ${c.status === "pass" ? "border-accent-cyan/40 text-accent-cyan" : "border-surface-border text-text-muted-steel"}`}>{c.status === "pass" ? "✓" : "–"} {c.label} ({c.cited_value})</span>)}
+      <button type="button" onClick={() => setAll(v => !v)} className="ml-auto font-mono text-xs uppercase text-text-muted-steel underline-offset-4 hover:text-text-lcd hover:underline">{all ? "Hide details" : `Show all ${checks.length} checks`}</button>
+    </div>}
+    {all && rest.length > 0 && <ul className="mt-3 divide-y divide-surface-border border-y border-surface-border">{rest.map(row)}</ul>}
+  </>;
 }
