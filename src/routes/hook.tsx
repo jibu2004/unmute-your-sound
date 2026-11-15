@@ -65,13 +65,13 @@ function HookPage() {
     };
   }, [search.job]);
 
-  if (!analysis) return <div className="min-h-screen"><AppHeader /><main className="mx-auto max-w-6xl px-6 py-10"><h1 className="text-2xl text-text-lcd">Hook analysis</h1><p className="mt-3 text-sm text-text-muted-steel">{loading ? "Loading your analysis…" : loadError || "No analysis available yet."}</p>{!loading && <Link to="/upload" className="mt-5 inline-block text-accent-cyan underline">Upload a track</Link>}</main></div>;
+  if (!analysis) return <div className="min-h-screen"><AppHeader /><main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-6 py-10"><h1 className="text-2xl text-text-lcd">Hook analysis</h1><p className="mt-3 text-sm text-text-muted-steel">{loading ? "Loading your analysis…" : loadError || "No analysis available yet."}</p>{!loading && <Link to="/upload" className="mt-5 inline-block text-accent-cyan underline">Upload a track</Link>}</main></div>;
   const hook = analysis.hook;
 
   return (
     <div className="min-h-screen">
       <AppHeader />
-      <main className="mx-auto max-w-6xl px-6 py-10">
+      <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-6 py-10">
         {loadError && !audioUrl && (
           <div className="mb-6 flex items-start gap-2 rounded-md border border-border/60 bg-card/60 p-3 text-sm text-muted-foreground">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />

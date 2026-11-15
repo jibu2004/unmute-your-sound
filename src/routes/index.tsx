@@ -33,7 +33,7 @@ function Landing() {
         </Link>
       </header>
 
-      <main className="mx-auto max-w-7xl px-6 pt-16 pb-24 lg:pt-28">
+      <main id="main" tabIndex={-1} className="mx-auto max-w-7xl px-6 pt-16 pb-24 lg:pt-28">
         <div className="mx-auto max-w-3xl text-center anim-fade-up">
           <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-border bg-card/40 px-3 py-1 text-xs text-muted-foreground">
             <Sparkles className="h-3 w-3 text-insight" />

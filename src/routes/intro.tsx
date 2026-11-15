@@ -173,7 +173,7 @@ function IntroExperience() {
       </header>
 
       {/* Stage */}
-      <main className="relative z-10 mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-10 px-6 pb-10 lg:grid-cols-[1.1fr_1fr]">
+      <main id="main" tabIndex={-1} className="relative z-10 mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-10 px-6 pb-10 lg:grid-cols-[1.1fr_1fr]">
         {/* Visual stage */}
         <section className="relative order-2 flex min-h-[420px] items-center justify-center lg:order-1">
           <div className="relative h-full w-full overflow-hidden rounded-2xl border border-border/60 glass-card">

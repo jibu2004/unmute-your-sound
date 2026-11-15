@@ -74,7 +74,7 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
   );
 
   return (
-    <aside aria-label="Studio Mentor" className="fixed inset-x-2 bottom-2 z-50 flex h-[75vh] flex-col overflow-hidden rounded-lg border border-surface-border bg-surface-panel shadow-2xl sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-6rem)] sm:w-[380px]">
+    <aside aria-label="Studio Mentor" ref={(el) => { if (el && !el.contains(document.activeElement)) el.querySelector<HTMLElement>("textarea,input")?.focus(); }} onKeyDown={(e) => { if (e.key === "Escape") { setOpen(false); setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Open Studio Mentor"]')?.focus(), 0); } }} className="fixed inset-x-2 bottom-2 z-50 flex h-[75vh] flex-col overflow-hidden rounded-lg border border-surface-border bg-surface-panel shadow-2xl sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-6rem)] sm:w-[380px]">
       <header className="flex items-center justify-between border-b border-surface-border px-4 py-3">
         <div className="flex items-center gap-2"><Bot className="h-5 w-5 text-accent-cyan" /><span className="font-mono text-xs uppercase tracking-wider text-text-lcd">Studio Mentor</span></div>
         <button type="button" onClick={() => setOpen(false)} aria-label="Collapse Studio Mentor" className="text-text-muted-steel hover:text-text-lcd">

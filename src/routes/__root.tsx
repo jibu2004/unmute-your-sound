@@ -99,6 +99,7 @@ function RootShell({ children }: { children: React.ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: clarityScript }} />
       </head>
       <body>
+        <a href="#main" className="skip-link">Skip to main content</a>
         {children}
         <Scripts />
       </body>
@@ -111,6 +112,7 @@ function RootComponent() {
   const [booted, setBooted] = useState<boolean | null>(null);
   useEffect(() => {
     setBooted(sessionStorage.getItem("unmute-booted") === "1");
+    if (localStorage.getItem("unmute-reduce-motion") === "1") document.documentElement.classList.add("reduce-motion");
   }, []);
   return (
     <>
@@ -124,6 +126,9 @@ function RootComponent() {
           }}
         />
       )}
+      <footer className="border-t border-border/60 px-6 py-4 text-center text-sm text-text-muted-steel">
+        <Link to="/accessibility" className="underline hover:text-text-lcd">Accessibility</Link>
+      </footer>
       <Toaster theme="dark" />
     </>
   );

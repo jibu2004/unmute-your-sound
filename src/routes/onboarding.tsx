@@ -37,7 +37,7 @@ function Onboarding() {
         </button>
       </header>
 
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-6 py-12 anim-fade-up">
+      <main id="main" tabIndex={-1} className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-6 py-12 anim-fade-up">
         <div className="mb-2 text-xs uppercase tracking-[0.06em] text-muted-foreground">
           Step 1 of 1 · Optional
         </div>

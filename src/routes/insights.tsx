@@ -129,7 +129,7 @@ function Insights() {
     return (
       <div className="min-h-screen">
         <AppHeader />
-        <main className="mx-auto max-w-2xl px-6 py-20 text-center">
+        <main id="main" tabIndex={-1} className="mx-auto max-w-2xl px-6 py-20 text-center">
           <h1 className="text-2xl font-semibold">No analysis yet</h1>
           <p className="mt-2 text-sm text-muted-foreground">
              Upload a track to begin an audio-first analysis.
@@ -154,7 +154,7 @@ function Insights() {
   return (
     <div className="min-h-screen bg-surface-base">
       <AppHeader />
-      <main className="mx-auto max-w-7xl px-6 py-10">
+      <main id="main" tabIndex={-1} className="mx-auto max-w-7xl px-6 py-10">
         <div>
           <div className="text-xs uppercase tracking-[0.06em] text-muted-foreground">Analysis · {active.label}</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight md:text-4xl">

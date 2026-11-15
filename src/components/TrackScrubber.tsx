@@ -27,6 +27,17 @@ export function formatTime(sec: number) {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+/** Plain-words time for screen readers, e.g. "1 minute 8 seconds". */
+export function spokenTime(sec: number) {
+  if (!Number.isFinite(sec) || sec < 0) sec = 0;
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  const parts: string[] = [];
+  if (m) parts.push(`${m} minute${m === 1 ? "" : "s"}`);
+  if (s || !m) parts.push(`${s} second${s === 1 ? "" : "s"}`);
+  return parts.join(" ");
+}
+
 /** Seek with a short volume dip so the jump doesn't click. */
 function softSeek(el: HTMLAudioElement, t: number) {
   const vol = el.volume;
@@ -281,6 +292,7 @@ export function TrackScrubber({
         aria-valuemin={0}
         aria-valuemax={Math.round(duration)}
         aria-valuenow={Math.round(head)}
+        aria-valuetext={`${spokenTime(head)} of ${spokenTime(duration)}`}
         onPointerDown={(e) => {
           if (disabled) return;
           setDragging(true);
@@ -288,12 +300,25 @@ export function TrackScrubber({
         }}
         onKeyDown={(e) => {
           if (disabled) return;
-          if (e.key === "ArrowRight") {
+          const step = e.shiftKey ? 15 : 5;
+          if (e.key === "ArrowRight" || e.key === "ArrowUp") {
             e.preventDefault();
-            seek(head + (e.shiftKey ? 10 : 1));
-          } else if (e.key === "ArrowLeft") {
+            seek(head + step);
+          } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
             e.preventDefault();
-            seek(head - (e.shiftKey ? 10 : 1));
+            seek(head - step);
+          } else if (e.key === "PageUp") {
+            e.preventDefault();
+            seek(head + 30);
+          } else if (e.key === "PageDown") {
+            e.preventDefault();
+            seek(head - 30);
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            seek(0);
+          } else if (e.key === "End") {
+            e.preventDefault();
+            seek(duration);
           } else if (e.key === " ") {
             e.preventDefault();
             void togglePlay();

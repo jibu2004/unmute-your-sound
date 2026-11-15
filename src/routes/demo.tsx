@@ -119,7 +119,7 @@ function DemoUpload({ onDone }: { onDone: (r: DemoReport) => void }) {
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-12">
+    <main id="main" tabIndex={-1} className="mx-auto max-w-3xl px-6 py-12">
       <div className="font-mono text-xs uppercase text-accent-cyan">Free demo · no account needed</div>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight text-text-lcd md:text-4xl">Drop a track. Explore all six phases.</h1>
       <p className="mt-3 text-sm text-text-muted-steel">Your audio is measured in your browser and is not stored. Sign in only when you want to download the final production brief.</p>
@@ -182,7 +182,7 @@ function DemoReportView({ report, onReset }: { report: DemoReport; onReset: () =
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-6 py-10 pb-32">
+    <main id="main" tabIndex={-1} className="mx-auto max-w-7xl px-6 py-10 pb-32">
       <StudioMentor phase={phase} audio={audio} trackId={trackId} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>

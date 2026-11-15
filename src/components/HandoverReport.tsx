@@ -185,7 +185,7 @@ export function HandoverReport({ open, onClose, onPrint, result, audio, trackTit
           </label>
           {([["Vocal sound", vocal, setVocal, ["Upfront & dry", "Balanced", "Spacious & reverb-heavy"]], ["Master target", target, setTarget, ["Streaming (-14 LUFS)", "Club loud (-8 LUFS)", "Both versions"]]] as const).map(([lab, val, set, opts]) =>
             <div key={lab}><p className="font-mono text-xs uppercase text-text-muted-steel">{lab}</p>
-              <div className="mt-1 flex flex-wrap gap-2">{opts.map(o => <button key={o} type="button" onClick={() => set(o)} className={`rounded-sm border px-2.5 py-1 text-xs ${val === o ? "border-accent-cyan text-accent-cyan" : "border-surface-border text-text-muted-steel print:hidden"}`}>{o}</button>)}</div>
+              <div className="mt-1 flex flex-wrap gap-2">{opts.map(o => <button key={o} type="button" aria-pressed={val === o} onClick={() => set(o)} className={`rounded-sm border px-2.5 py-1 text-xs ${val === o ? "border-accent-cyan text-accent-cyan" : "border-surface-border text-text-muted-steel print:hidden"}`}>{o}</button>)}</div>
             </div>)}
           <label className="block font-mono text-xs uppercase text-text-muted-steel">Notes for the engineer
             <textarea rows={3} value={notes} onChange={e => setNotes(e.target.value)} placeholder="What should this song feel like?" className="mt-1 w-full rounded-sm border border-surface-border bg-surface-base p-2 font-sans text-sm normal-case text-text-lcd" />
