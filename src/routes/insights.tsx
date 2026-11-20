@@ -13,6 +13,7 @@ import { HookPhase, AudiencePhase, PlatformsPhase, ImprovementsPhase, Consistenc
 import { Button } from "@/components/ui/button";
 import { InsightsReview } from "@/components/InsightsReview";
 import { StudioMentor } from "@/components/StudioMentor";
+import { GuitarArrangerButton } from "@/components/SoloArchitect";
 import type { MentorPhase } from "@/lib/studio-mentor";
 import { PhaseOneDiagnostic } from "@/components/PhaseOneDiagnostic";
 
@@ -200,6 +201,7 @@ function Insights() {
           {/* Content */}
            <StudioMentor phase={active.key as MentorPhase} audio={data.audio ?? null} trackId={data.trackId ?? "local"} />
            <section className="min-w-0 pb-32 xl:pb-0" key={active.key}>
+            <div className="mb-4 flex justify-end"><GuitarArrangerButton audio={data.audio ?? null} trackId={data.trackId ?? "local"} /></div>
             {active.key === "processing" && <PhaseOneDiagnostic result={result} audio={data.audio} trackId={data.trackId} durationSeconds={data.durationSeconds} />}
             {active.key === "processing" && <InsightsReview data={data.report} onUpdated={(updated) => setData({
               input: { trackName: updated.trackTitle, genre: updated.genre ?? undefined },

@@ -26,3 +26,15 @@ describe("solo architect", () => {
     expect(renderTab(s)).toHaveLength(4);
   });
 });
+
+import { generateArrangement, arrangementAsSolo } from "./solo-architect";
+describe("whole-song arrangement", () => {
+  const sections = [{ label: "Intro", startSec: 0, endSec: 16 }, { label: "Verse", startSec: 16, endSec: 48 }, { label: "Chorus", startSec: 48, endSec: 64 }, { label: "Bridge", startSec: 64, endSec: 80 }];
+  it("places each part at its section start and keeps notes in key", () => {
+    const a = generateArrangement({ key: "A minor", bpm: 120, sections, soloLevel: "shred" });
+    expect(a.parts.map((p) => p.role)).toEqual(["intro", "verse", "chorus", "solo"]);
+    expect(a.parts[3].startBeat).toBe(128); // 64 s at 120 BPM
+    const allowed = new Set([9, 0, 2, 4, 7]);
+    for (const n of arrangementAsSolo(a).notes) expect(allowed.has((n.midi - (n.tech === "b" ? 2 : 0)) % 12)).toBe(true);
+  });
+});

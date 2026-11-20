@@ -109,3 +109,67 @@ export function soloToMidi(s: Solo): Uint8Array {
   const u32 = (v: number) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
   return new Uint8Array([0x4d, 0x54, 0x68, 0x64, ...u32(6), 0, 0, 0, 1, (ppq >> 8) & 255, ppq & 255, 0x4d, 0x54, 0x72, 0x6b, ...u32(trk.length), ...trk]);
 }
+
+/* ---------------- Whole-song guitar arrangement ---------------- */
+export type GuitarRole = "intro" | "verse" | "build" | "chorus" | "solo" | "outro";
+export type ArrangementPart = { label: string; role: GuitarRole; startSec: number; endSec: number; startBeat: number; bars: number; notes: SoloNote[]; idea: string };
+export type GuitarArrangement = { key: string; scaleName: string; bpm: number; parts: ArrangementPart[] };
+
+const ROLE_IDEA: Record<GuitarRole, string> = {
+  intro: "Long held notes with vibrato — set the mood, leave space.",
+  verse: "Sparse fills on beats 1 and 3 only, so the vocal stays clear.",
+  build: "Rising eighth notes that climb into the next section.",
+  chorus: "A bigger counter-melody with bends — the chorus lift.",
+  solo: "The lead solo: theme, climb, peak bend, resolve on the root.",
+  outro: "Slow singing notes that resolve on the root.",
+};
+
+export function roleOf(label: string): GuitarRole {
+  const l = label.toLowerCase();
+  if (/solo|bridge|climax|drop|break/.test(l)) return "solo";
+  if (/pre|build|rise|riser/.test(l)) return "build";
+  if (/chorus|hook|refrain/.test(l)) return "chorus";
+  if (/intro/.test(l)) return "intro";
+  if (/outro|end/.test(l)) return "outro";
+  return "verse";
+}
+
+/** Normalise BPM exactly as generateSolo does so arrangement beats line up with the track. */
+export function normBpm(bpm: number | null) { let b = Math.round(bpm ?? 100); while (b < 70) b *= 2; while (b > 180) b /= 2; return Math.round(b); }
+
+export function generateArrangement(opts: { key: string | null; bpm: number | null; sections: { label: string; startSec: number; endSec: number }[]; soloLevel: SoloLevel; seed?: number }): GuitarArrangement {
+  const bpm = normBpm(opts.bpm);
+  const spb = 60 / bpm;
+  const parts: ArrangementPart[] = [];
+  opts.sections.forEach((sec, i) => {
+    const role = roleOf(sec.label);
+    const bars = Math.max(1, Math.floor((sec.endSec - sec.startSec) / spb / 4));
+    const startBeat = Math.round(sec.startSec / spb);
+    const level: SoloLevel = role === "solo" ? opts.soloLevel : role === "chorus" ? "blues" : "beginner";
+    const base = generateSolo({ key: opts.key, bpm, level, bars, seed: (opts.seed ?? 1) * 31 + i });
+    let notes = base.notes;
+    if (role === "intro" || role === "outro") {
+      notes = notes.filter((n) => Math.abs(n.start % 2) < 1e-6).map((n) => ({ ...n, dur: 2, tech: "~" as Tech }));
+    } else if (role === "verse") {
+      notes = notes.filter((n) => { const b = n.start % 4; return (Math.floor(n.start / 4) % 2 === 1) && (Math.abs(b) < 1e-6 || Math.abs(b - 2) < 1e-6); }).map((n) => ({ ...n, dur: Math.min(n.dur, 1.5) }));
+    } else if (role === "build") {
+      const asc = [...base.notes].sort((a, b) => a.midi - b.midi);
+      notes = []; for (let k = 0; k < bars * 8; k++) { const p = asc[Math.min(asc.length - 1, Math.floor((k / (bars * 8)) * asc.length))]; notes.push({ ...p, start: k * 0.5, dur: 0.5, tech: undefined }); }
+    }
+    parts.push({ label: sec.label, role, startSec: sec.startSec, endSec: sec.endSec, startBeat, bars, notes, idea: ROLE_IDEA[role] });
+  });
+  const ref = generateSolo({ key: opts.key, bpm, level: "beginner" });
+  return { key: ref.key, scaleName: ref.scaleName, bpm, parts };
+}
+
+/** Flatten to a single Solo (absolute beats from track start) for MIDI export. */
+export function arrangementAsSolo(a: GuitarArrangement): Solo {
+  const notes = a.parts.flatMap((p) => p.notes.map((n) => ({ ...n, start: n.start + p.startBeat })));
+  const last = a.parts[a.parts.length - 1];
+  return { key: a.key, root: "", scaleName: a.scaleName, boxFret: 0, bpm: a.bpm, bars: last ? Math.ceil((last.startBeat + last.bars * 4) / 4) : 0, level: "beginner", notes, tips: [] };
+}
+
+/** One part as a Solo (beats from part start) for tab rendering. */
+export function partAsSolo(a: GuitarArrangement, p: ArrangementPart): Solo {
+  return { key: a.key, root: "", scaleName: a.scaleName, boxFret: 0, bpm: a.bpm, bars: p.bars, level: "beginner", notes: p.notes, tips: [] };
+}

@@ -68,7 +68,7 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
     setMsgs((m) => m.map((x, i) => i === mi ? { ...x, applied: [...(x.applied ?? []), ai] } : x));
   };
 
-  const soloModal = solo ? <SoloArchitect audio={audio} onClose={() => setSolo(false)} /> : null;
+  const soloModal = solo ? <SoloArchitect audio={audio} trackId={trackId} onClose={() => setSolo(false)} /> : null;
   if (!open) return (<>{soloModal}
     <button type="button" onClick={() => setOpen(true)} aria-label="Open Studio Mentor"
       className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full border border-accent-cyan/40 bg-surface-panel px-4 py-3 text-sm font-medium text-text-lcd shadow-2xl transition-transform hover:scale-105">
@@ -88,7 +88,7 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
       if (e.key === "Escape") { setOpen(false); setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Open Studio Mentor"]')?.focus(), 0); } }} className="fixed inset-x-2 bottom-2 z-50 flex h-[75vh] flex-col overflow-hidden rounded-lg border border-surface-border bg-surface-panel shadow-2xl sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-6rem)] sm:w-[380px]">
       <header className="flex items-center justify-between border-b border-surface-border px-4 py-3">
         <div className="flex items-center gap-2"><Bot className="h-5 w-5 text-accent-cyan" /><span className="font-mono text-xs uppercase tracking-wider text-text-lcd">Studio Mentor</span></div>
-        <button type="button" onClick={() => setSolo(true)} className="ml-auto mr-3 inline-flex items-center gap-1 rounded-sm border border-accent-cyan/40 px-2 py-1 text-[11px] text-accent-cyan hover:bg-accent-cyan/10"><Guitar className="h-3.5 w-3.5" />Write a solo</button>
+        <button type="button" onClick={() => setSolo(true)} className="ml-auto mr-3 inline-flex items-center gap-1 rounded-sm border border-accent-cyan/40 px-2 py-1 text-[11px] text-accent-cyan hover:bg-accent-cyan/10"><Guitar className="h-3.5 w-3.5" />Guitar part</button>
         <button type="button" onClick={() => { setOpen(false); setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Open Studio Mentor"]')?.focus(), 0); }} aria-label="Collapse Studio Mentor" className="text-text-muted-steel hover:text-text-lcd">
           <X className="h-4 w-4" />
         </button>

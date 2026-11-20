@@ -6,6 +6,7 @@ import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { TabCaptureButton } from "@/components/TabCaptureButton";
 import { StudioMentor } from "@/components/StudioMentor";
+import { GuitarArrangerButton } from "@/components/SoloArchitect";
 import { PhaseOneDiagnostic } from "@/components/PhaseOneDiagnostic";
 import { HookPhase, AudiencePhase, PlatformsPhase, ImprovementsPhase, ConsistencyPhase } from "@/components/RemainingPhases";
 import type { FullAnalysis } from "@/lib/analysis-types";
@@ -192,7 +193,8 @@ function DemoReportView({ report, onReset }: { report: DemoReport; onReset: () =
           <div className="font-mono text-xs uppercase text-text-muted-steel">Demo analysis · {PHASES[idx].label}</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight text-text-lcd md:text-4xl">{title}, <span className="text-accent-cyan">unmuted</span></h1>
         </div>
-        <Button type="button" variant="outline" onClick={onReset} className="border-surface-border text-text-lcd">Try another track</Button>
+        <div className="flex flex-wrap gap-2"><GuitarArrangerButton audio={audio} trackId={trackId} />
+        <Button type="button" variant="outline" onClick={onReset} className="border-surface-border text-text-lcd">Try another track</Button></div>
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">

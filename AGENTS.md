@@ -17,4 +17,4 @@
 - Phase 5 prescriptions come from verified mix flags: clipping → limiter/gain recipe, bell EQ only for measured masking flags at the flag's centre frequency; AI text is passed through plainText() so payload keys never reach the UI.
 
 - Studio Mentor is an AI agent (server fn mentorChat, Gemini via AI_API_KEY) that only PROPOSES actions; the browser applies them on user click, because the AI must never change track state unconfirmed.
-- Solo Architect generates guitar solos deterministically from measured key/BPM (pentatonic box theory in src/lib/solo-architect.ts), not from AI, so every note is in key and playable; tab capture converts shared-tab audio to WAV and reuses the normal upload/demo pipeline.
+- Solo Architect generates whole-song guitar parts deterministically from measured key/BPM and analysed sections (role per section label, pentatonic theory in src/lib/solo-architect.ts), auditioned over the decoded track buffer, not from AI, so every note is in key and bar-aligned.
