@@ -4,6 +4,7 @@ import { Sparkles, CheckCircle2, Users, Target, Wand2, Repeat, ArrowRight, Arrow
 import { toast } from "sonner";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
+import { TabCaptureButton } from "@/components/TabCaptureButton";
 import { StudioMentor } from "@/components/StudioMentor";
 import { PhaseOneDiagnostic } from "@/components/PhaseOneDiagnostic";
 import { HookPhase, AudiencePhase, PlatformsPhase, ImprovementsPhase, ConsistencyPhase } from "@/components/RemainingPhases";
@@ -138,6 +139,8 @@ function DemoUpload({ onDone }: { onDone: (r: DemoReport) => void }) {
           <span className="flex flex-col items-center gap-2 text-text-muted-steel"><UploadIcon className="h-6 w-6 text-accent-cyan" />Click or drop an MP3, WAV or M4A (max 20 MB)</span>
         )}
       </button>
+
+      <TabCaptureButton onFile={(f) => pick(f)} />
 
       <div className="mt-6 grid gap-4 sm:grid-cols-3">
         <label className="flex flex-col gap-1 text-xs text-text-muted-steel sm:col-span-3">Track name

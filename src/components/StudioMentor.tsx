@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, ChevronLeft, Send, Check, X } from "lucide-react";
+import { Bot, ChevronLeft, Send, Check, X, Guitar } from "lucide-react";
+import { SoloArchitect } from "@/components/SoloArchitect";
 import type { AudioMetrics } from "@/lib/audio-metrics";
 import ReactMarkdown from "react-markdown";
 import { useServerFn } from "@tanstack/react-start";
@@ -22,6 +23,7 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
   const [open, setOpen] = useState(false);
   const [daw, setDaw] = useState<MentorDaw>("Ableton Live");
   const [mode, setMode] = useState<MentorMode>("mentor");
+  const [solo, setSolo] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [q, setQ] = useState("");
@@ -66,14 +68,15 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
     setMsgs((m) => m.map((x, i) => i === mi ? { ...x, applied: [...(x.applied ?? []), ai] } : x));
   };
 
-  if (!open) return (
+  const soloModal = solo ? <SoloArchitect audio={audio} onClose={() => setSolo(false)} /> : null;
+  if (!open) return (<>{soloModal}
     <button type="button" onClick={() => setOpen(true)} aria-label="Open Studio Mentor"
       className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full border border-accent-cyan/40 bg-surface-panel px-4 py-3 text-sm font-medium text-text-lcd shadow-2xl transition-transform hover:scale-105">
       <Bot className="h-5 w-5 text-accent-cyan" /><span>Ask Mentor</span>
-    </button>
+    </button></>
   );
 
-  return (
+  return (<>{soloModal}
     <aside aria-label="Studio Mentor" ref={(el) => { if (el && !el.contains(document.activeElement)) el.querySelector<HTMLElement>("textarea,input")?.focus(); }} role="dialog" aria-modal="true" onKeyDown={(e) => {
       if (e.key === "Tab") {
         const f = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select,a[href],[tabindex]:not([tabindex="-1"])')).filter((n) => n.offsetParent !== null);
@@ -85,6 +88,7 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
       if (e.key === "Escape") { setOpen(false); setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Open Studio Mentor"]')?.focus(), 0); } }} className="fixed inset-x-2 bottom-2 z-50 flex h-[75vh] flex-col overflow-hidden rounded-lg border border-surface-border bg-surface-panel shadow-2xl sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-6rem)] sm:w-[380px]">
       <header className="flex items-center justify-between border-b border-surface-border px-4 py-3">
         <div className="flex items-center gap-2"><Bot className="h-5 w-5 text-accent-cyan" /><span className="font-mono text-xs uppercase tracking-wider text-text-lcd">Studio Mentor</span></div>
+        <button type="button" onClick={() => setSolo(true)} className="ml-auto mr-3 inline-flex items-center gap-1 rounded-sm border border-accent-cyan/40 px-2 py-1 text-[11px] text-accent-cyan hover:bg-accent-cyan/10"><Guitar className="h-3.5 w-3.5" />Write a solo</button>
         <button type="button" onClick={() => { setOpen(false); setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Open Studio Mentor"]')?.focus(), 0); }} aria-label="Collapse Studio Mentor" className="text-text-muted-steel hover:text-text-lcd">
           <X className="h-4 w-4" />
         </button>
@@ -141,6 +145,6 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
           <button type="submit" aria-label="Send" className="rounded-sm bg-accent-cyan px-2 text-surface-base"><Send className="h-4 w-4" /></button>
         </form>
       </div>
-    </aside>
+    </aside></>
   );
 }

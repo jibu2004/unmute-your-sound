@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { runAnalysisJob } from "@/lib/analysis.functions";
 import { processAudio } from "@/lib/audio-processor";
 import { Button } from "@/components/ui/button";
+import { TabCaptureButton } from "@/components/TabCaptureButton";
 
 export const Route = createFileRoute("/_authenticated/upload")({
   head: () => ({
@@ -216,6 +217,8 @@ function UploadPage() {
             </>
           )}
         </div>
+
+      <TabCaptureButton onFile={(f) => pick(f)} />
 
         <section className="mt-8">
           <Field label="Track title *" value={title} onChange={setTitle} placeholder="e.g. Tungsten Nights" />
