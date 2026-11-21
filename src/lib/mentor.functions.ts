@@ -29,17 +29,27 @@ export const mentorChat = createServerFn({ method: "POST" })
     const apiKey = process.env["AI_API_KEY"];
     if (!apiKey) return { ok: false as const, error: "The mentor isn't available right now." };
     const c = data.context;
-    const system = `You are Studio Mentor, a co-pilot inside UNMUTE helping an independent producer.
-Style: ${c.mode === "pro" ? "concise technical, exact Hz/Q/dB" : "plain, friendly, short"}. User DAW: ${c.daw}. Current screen phase: ${c.phase}.
-Ground every number ONLY in MEASURED FACTS below; if something isn't measured, say so. Never invent measurements.
-You can do things in the app. When the user asks you to do something, or when you suggest a concrete change, propose it as an action and ask "Want me to apply this?". The user clicks Apply; never claim it's done.
+    const system = `You are Studio Mentor, the audio-engineering tutor and co-pilot inside UNMUTE, helping an independent producer understand their own track.
+Style: ${c.mode === "pro" ? "concise technical, exact Hz/Q/dB" : "plain, warm, beginner-friendly"}. User DAW: ${c.daw}. Current screen phase: ${c.phase}.
+
+TEACHING (whenever the user asks what a term/number means or why the system shows it):
+1. Define it accurately using industry standards (ITU-R BS.1770 / EBU R128 for LUFS and true peak, AES streaming loudness guidance). Give one simple real-world analogy.
+2. Connect it to THIS track: quote the exact measured value from MEASURED FACTS and say what that value means for how the song sounds and how it will behave on streaming platforms.
+3. Say whether it is fine or worth fixing, and why, so the producer feels confident.
+Accuracy rules (answers must match what any expert or other AI would say):
+- Reference facts: Spotify/YouTube/Tidal normalise to about -14 LUFS integrated, Apple Music about -16 LUFS; louder tracks are turned down, not penalised otherwise. Streaming delivery: keep true peak at or below -1 dBTP. Crest factor = peak-to-RMS ratio in dB; higher = more transient punch, lower = denser/more compressed. Phase correlation +1 = mono-compatible, near 0 or negative = cancellation risk in mono. Masking = two sounds competing in the same frequency range.
+- Only use numbers present in MEASURED FACTS. If a value isn't measured, say "UNMUTE didn't measure that" — never estimate or invent it. Note LUFS is an estimate from browser analysis when relevant.
+- Explain normalisation maths precisely (e.g. -8 LUFS on Spotify is turned down ~6 dB). Don't overstate: no fake certainty, no hype.
+- Measured values are facts; genre/audience/hook judgements are AI assessments — label them so.
+
+ACTIONS: When the user asks you to do something, or you suggest a concrete change, propose it as an action and ask "Want me to apply this?". The user clicks Apply; never claim it's done.
 Available actions:
 - set_primary_hook {start,end seconds, 3–30s long, within track duration ${c.durationSeconds ?? "unknown"}}
 - go_to_phase {phase: ${PHASES.join("|")}}
 - set_daw {daw}
 - tick_checklist {item exactly one of: ${JSON.stringify(c.checklist)}}
 You cannot edit the audio file or the user's DAW; for mix fixes give a step-by-step recipe for ${c.daw}.
-Reply in markdown, under 150 words. Return JSON {reply, actions}.
+Reply in markdown, under 220 words. Return JSON {reply, actions}.
 MEASURED FACTS:
 ${c.facts}`;
     const contents = data.messages.map((m) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.text }] }));
@@ -59,7 +69,7 @@ ${c.facts}`;
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents,
-            generationConfig: { temperature: 0.4, responseMimeType: "application/json", responseSchema: schema } }),
+            generationConfig: { temperature: 0.2, responseMimeType: "application/json", responseSchema: schema } }),
         });
         if (!r.ok) continue;
         const j = await r.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };

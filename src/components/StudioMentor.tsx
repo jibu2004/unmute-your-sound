@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, ChevronLeft, Send, Check, X, Guitar } from "lucide-react";
+import { ChevronLeft, Send, Check, X, Guitar } from "lucide-react";
+import { UnmuteLockup } from "@/components/brand/UnmuteLockup";
 import { SoloArchitect } from "@/components/SoloArchitect";
 import type { AudioMetrics } from "@/lib/audio-metrics";
 import ReactMarkdown from "react-markdown";
@@ -13,9 +14,11 @@ const fmtT = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 function factsOf(a: AudioMetrics | null, flags: string[]): string {
   if (!a) return "No measurements available.";
   const m = a.mir; const ev = m?.peak_and_hook_events;
-  return JSON.stringify({ durationSeconds: a.durationSeconds, bpm: a.bpm, integratedLufs: a.integratedLufs,
-    track_dna: m?.global_track_dna, hook_window_seconds: ev?.hook_window, true_peak_dbtp: ev?.true_peak_dbtp,
-    hook_surge_delta_db: ev?.hook_surge_delta_db, failed_mix_checks: flags }).slice(0, 5800);
+  const { mir: _m, ...rest } = a as AudioMetrics & Record<string, unknown>;
+  const scalars = Object.fromEntries(Object.entries(rest).filter(([, v]) => v == null || typeof v !== "object"));
+  return JSON.stringify({ ...scalars, track_dna: m?.global_track_dna, hook_window_seconds: ev?.hook_window, true_peak_dbtp: ev?.true_peak_dbtp,
+    hook_surge_delta_db: ev?.hook_surge_delta_db, masking_alert_band: ev?.masking_alert_band, failed_mix_checks: flags,
+    passed_mix_checks_note: "Any check not listed as failed passed its threshold (clipping TP>-1 dBTP, low-mid mud >2.5 dB over bass, over-compression crest<6.5 dB, sub phase corr<0.7, hook lead masking surge>4 dB)." }).slice(0, 5800);
 }
 const load = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } };
 
@@ -27,6 +30,10 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [q, setQ] = useState("");
+  const [unread, setUnread] = useState(false);
+  const openRef = useRef(false); openRef.current = open;
+  const ta = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { const t = ta.current; if (t) { t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight, 140)}px`; } }, [q, open]);
   const end = useRef<HTMLDivElement>(null);
   const key = `unmute-mentor:${trackId}`;
 
@@ -55,7 +62,7 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
       setMsgs((m) => [...m, r.ok ? { from: "mentor", text: r.reply, actions: r.actions } : { from: "mentor", text: answer(text, { a: audio, daw, mode }) + `\n\n_(${r.error})_` }]);
     } catch {
       setMsgs((m) => [...m, { from: "mentor", text: answer(text, { a: audio, daw, mode }) }]);
-    } finally { setBusy(false); }
+    } finally { setBusy(false); if (!openRef.current) setUnread(true); }
   };
   const apply = (mi: number, ai: number, a: MentorAction) => {
     if (a.type === "set_primary_hook") {
@@ -70,9 +77,9 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
 
   const soloModal = solo ? <SoloArchitect audio={audio} trackId={trackId} onClose={() => setSolo(false)} /> : null;
   if (!open) return (<>{soloModal}
-    <button type="button" onClick={() => setOpen(true)} aria-label="Open Studio Mentor"
+    <button type="button" onClick={() => { setOpen(true); setUnread(false); }} aria-label={unread ? "Open Studio Mentor, new reply" : "Open Studio Mentor"}
       className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full border border-accent-cyan/40 bg-surface-panel px-4 py-3 text-sm font-medium text-text-lcd shadow-2xl transition-transform hover:scale-105">
-      <Bot className="h-5 w-5 text-accent-cyan" /><span>Ask Mentor</span>
+      <span className="relative"><UnmuteLockup height={24} />{unread && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 animate-pulse rounded-full bg-accent-cyan ring-2 ring-surface-panel" />}</span><span>{unread ? "New reply" : "Ask Mentor"}</span>
     </button></>
   );
 
@@ -85,11 +92,11 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
       }
-      if (e.key === "Escape") { setOpen(false); setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Open Studio Mentor"]')?.focus(), 0); } }} className="fixed inset-x-2 bottom-2 z-50 flex h-[75vh] flex-col overflow-hidden rounded-lg border border-surface-border bg-surface-panel shadow-2xl sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-6rem)] sm:w-[380px]">
+      if (e.key === "Escape") { setOpen(false); setTimeout(() => document.querySelector<HTMLElement>('[aria-label^="Open Studio Mentor"]')?.focus(), 0); } }} className="fixed inset-x-2 bottom-2 z-50 flex h-[75vh] flex-col overflow-hidden rounded-lg border border-surface-border bg-surface-panel shadow-2xl sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-6rem)] sm:w-[380px]">
       <header className="flex items-center justify-between border-b border-surface-border px-4 py-3">
-        <div className="flex items-center gap-2"><Bot className="h-5 w-5 text-accent-cyan" /><span className="font-mono text-xs uppercase tracking-wider text-text-lcd">Studio Mentor</span></div>
+        <div className="flex items-center gap-2"><UnmuteLockup height={24} /><span className="font-mono text-xs uppercase tracking-wider text-text-lcd">Studio Mentor</span></div>
         <button type="button" onClick={() => setSolo(true)} className="ml-auto mr-3 inline-flex items-center gap-1 rounded-sm border border-accent-cyan/40 px-2 py-1 text-[11px] text-accent-cyan hover:bg-accent-cyan/10"><Guitar className="h-3.5 w-3.5" />Guitar part</button>
-        <button type="button" onClick={() => { setOpen(false); setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Open Studio Mentor"]')?.focus(), 0); }} aria-label="Collapse Studio Mentor" className="text-text-muted-steel hover:text-text-lcd">
+        <button type="button" onClick={() => { setOpen(false); setTimeout(() => document.querySelector<HTMLElement>('[aria-label^="Open Studio Mentor"]')?.focus(), 0); }} aria-label="Collapse Studio Mentor" className="text-text-muted-steel hover:text-text-lcd">
           <X className="h-4 w-4" />
         </button>
       </header>
@@ -122,7 +129,7 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
         <section className="space-y-2">
           {msgs.map((m, i) => (
             <div key={i} className={`rounded-sm px-3 py-2 ${m.from === "me" ? "ml-6 whitespace-pre-line bg-accent-cyan/10 text-text-lcd" : "mr-6 border border-surface-border bg-surface-base text-text-lcd"}`}>
-              {m.from === "me" ? m.text : <div className="space-y-2 [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc [&_strong]:text-accent-cyan"><ReactMarkdown>{m.text}</ReactMarkdown></div>}
+              {m.from === "me" ? m.text : <div className="flex gap-2"><span className="shrink-0 pt-0.5"><UnmuteLockup height={20} /></span><div className="min-w-0 flex-1 break-words space-y-2 [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc [&_strong]:text-accent-cyan"><ReactMarkdown>{m.text}</ReactMarkdown></div></div>}
               {m.actions?.length ? <div className="mt-2 space-y-1 border-t border-surface-border pt-2">
                 {m.actions.map((a, ai) => { const did = m.applied?.includes(ai); return (
                   <div key={ai} className="flex items-center justify-between gap-2 text-xs">
@@ -132,7 +139,7 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
               </div> : null}
             </div>
           ))}
-          {busy && <div className="mr-6 rounded-sm border border-surface-border bg-surface-base px-3 py-2 text-text-muted-steel">Thinking…</div>}
+          {busy && <div aria-live="polite" className="mr-6 rounded-sm border border-surface-border bg-surface-base px-3 py-2 text-text-muted-steel">Thinking…</div>}
           <div ref={end} />
         </section>
       </div>
@@ -140,9 +147,9 @@ export function StudioMentor({ phase, audio, trackId }: { phase: MentorPhase; au
         <div className="mb-2 flex flex-wrap gap-1">
           {QUICK[phase].map((x) => <button key={x} type="button" onClick={() => ask(x)} className="rounded-sm border border-surface-border px-2 py-1 text-[11px] text-text-muted-steel hover:border-accent-cyan/40 hover:text-text-lcd">{x}</button>)}
         </div>
-        <form onSubmit={(e) => { e.preventDefault(); ask(q); }} className="flex gap-2">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask or tell me what to do…" aria-label="Ask Studio Mentor" className="flex-1 rounded-sm border border-surface-border bg-surface-base px-2 py-1.5 text-sm text-text-lcd placeholder:text-text-muted-steel" />
-          <button type="submit" aria-label="Send" className="rounded-sm bg-accent-cyan px-2 text-surface-base"><Send className="h-4 w-4" /></button>
+        <form onSubmit={(e) => { e.preventDefault(); ask(q); }} className="flex items-end gap-2">
+          <textarea ref={ta} rows={1} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(q); } }} placeholder="Ask what any number means, or tell me what to do…" aria-label="Ask Studio Mentor" className="flex-1 resize-none overflow-y-auto whitespace-pre-wrap break-words rounded-sm border border-surface-border bg-surface-base px-2 py-1.5 text-sm text-text-lcd placeholder:text-text-muted-steel" />
+          <button type="submit" aria-label="Send" className="h-8 rounded-sm bg-accent-cyan px-2 text-surface-base"><Send className="h-4 w-4" /></button>
         </form>
       </div>
     </aside></>
